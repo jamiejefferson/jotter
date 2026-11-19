@@ -101,6 +101,7 @@ final class Recorder: ObservableObject {
     private var invite: WorkCalendar.Event?
     /// Vault projects, read when a recording starts.
     @Published private(set) var projects: [String] = []
+    func reloadProjects() { projects = Projects.list() }
     @Published var openAtLogin = SMAppService.mainApp.status == .enabled {
         didSet {
             do {

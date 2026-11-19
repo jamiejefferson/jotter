@@ -216,7 +216,7 @@ struct ProjectMenu: View {
     var urge = false
 
     var body: some View {
-        ProjectPicker(selection: $r.project, projects: r.projects, empty: empty, urge: urge, chevron: urge && r.project.isEmpty)
+        ProjectPicker(selection: $r.project, projects: r.projects, empty: empty, urge: urge, chevron: urge && r.project.isEmpty, reload: r.reloadProjects)
     }
 }
 
@@ -288,11 +288,11 @@ struct BriefPanel: View {
     private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if b.briefingFolded {
-                ProjectPicker(selection: $r.project, projects: r.projects, empty: "Choose project", size: 15).padding(.leading, -4)
+                ProjectPicker(selection: $r.project, projects: r.projects, empty: "Choose project", size: 15, reload: r.reloadProjects).padding(.leading, -4)
                 Text("Briefing").font(Theme.font(12)).foregroundStyle(Theme.muted)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    ProjectPicker(selection: $r.project, projects: r.projects, empty: "Choose project", size: 17).padding(.leading, -4)
+                    ProjectPicker(selection: $r.project, projects: r.projects, empty: "Choose project", size: 17, reload: r.reloadProjects).padding(.leading, -4)
                     if let d = b.lastMet { Text("Last met \(Self.day(d))").font(Theme.font(12)).foregroundStyle(Theme.muted) }
                 }
             }

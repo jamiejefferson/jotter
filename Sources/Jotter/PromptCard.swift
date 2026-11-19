@@ -80,6 +80,8 @@ final class PromptCard: ObservableObject {
         return f.string(from: d)
     }
 
+    func reloadProjects() { projects = Projects.list() }
+
     /// True when "Start at" can be offered: the invite time is still ahead.
     var canWait: Bool { event.map { $0.start.timeIntervalSinceNow > 20 } ?? false }
 
@@ -194,7 +196,7 @@ final class PromptCard: ObservableObject {
     }
 }
 
-/// Six dots that say the surface can be dragged.
+/// Six dots that move the surface when dragged.
 struct DragGrip: View {
     var body: some View {
         VStack(spacing: 3) {
@@ -207,8 +209,28 @@ struct DragGrip: View {
         }
         .foregroundStyle(Theme.outline)
         .frame(width: 10, height: 16)
-        .help("Drag to move")
+        // The drag area reaches past the dots, so the grip is easy to catch.
+        .overlay(WindowDrag().padding(.horizontal, -7).padding(.vertical, -6))
     }
+}
+
+/// Moves its window when dragged. The panels never become the active window, so the
+/// first click has to start the drag.
+private struct WindowDrag: NSViewRepresentable {
+    final class Area: NSView {
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    }
+
+    func makeNSView(context: Context) -> Area {
+        let v = Area()
+        v.toolTip = "Drag to move"
+        return v
+    }
+
+    func updateNSView(_ v: Area, context: Context) {}
 }
 
 /// A project menu bound to any choice. `empty` is what it reads before a project is picked.
@@ -219,6 +241,8 @@ struct ProjectPicker: View {
     var urge = false
     var size: CGFloat = 12
     var chevron = false
+    /// Called after a project is created, so the owner can read the list again.
+    var reload: () -> Void = {}
 
     var body: some View {
         Menu {
@@ -230,6 +254,10 @@ struct ProjectPicker: View {
                     ForEach(projects.sorted(), id: \.self) { p in Button(p) { selection = p } }
                 }
             }
+            Divider()
+            Button("New project…") {
+                NewProject.shared.ask { name in reload(); selection = name }
+            }
         } label: {
             HStack(spacing: 6) {
                 Text(selection.isEmpty ? empty : selection).font(Theme.font(size, selection.isEmpty ? .regular : .medium)).lineLimit(1)
@@ -240,6 +268,79 @@ struct ProjectPicker: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+    }
+}
+
+/// A small window that asks for a new project's name and adds its folder to the notes.
+@MainActor
+final class NewProject {
+    static let shared = NewProject()
+    private var window: NSWindow?
+
+    func ask(done: @escaping (String) -> Void) {
+        window?.close()
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 180),
+                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        w.title = "New project"
+        w.titleVisibility = .hidden
+        w.titlebarAppearsTransparent = true
+        w.appearance = Theme.appearance
+        w.backgroundColor = Theme.groundNS
+        w.isReleasedWhenClosed = false
+        w.level = .modalPanel
+        let host = NSHostingController(rootView: NewProjectView(
+            create: { [weak self] name in self?.close(); done(name) },
+            cancel: { [weak self] in self?.close() }))
+        host.sizingOptions = [.preferredContentSize]
+        w.contentViewController = host
+        w.center()
+        window = w
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func close() { window?.close(); window = nil }
+}
+
+struct NewProjectView: View {
+    let create: (String) -> Void
+    let cancel: () -> Void
+    @State private var name = ""
+    @State private var failed = false
+    @FocusState private var typing: Bool
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("New project").font(Theme.font(17, .semibold)).foregroundStyle(Theme.ink)
+            TextField("Project name", text: $name)
+                .textFieldStyle(.plain).font(Theme.font(14)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Theme.subtleFill))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.subtleLine))
+                .focused($typing)
+                .onSubmit(submit)
+            Text(failed ? "Jotter could not create a folder with that name." : "Jotter adds a folder for it under Projects in your notes.")
+                .font(Theme.font(12)).foregroundStyle(failed ? Theme.accentText : Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel", action: cancel).buttonStyle(PillButtonStyle()).keyboardShortcut(.cancelAction)
+                Button("Create", action: submit).buttonStyle(PillButtonStyle(primary: true)).disabled(trimmed.isEmpty)
+            }
+            .padding(.top, 4)
+        }
+        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 20)
+        .frame(width: 360, alignment: .leading)
+        .background(Theme.ground)
+        .environment(\.colorScheme, .dark)
+        .onAppear { typing = true }
+    }
+
+    private func submit() {
+        guard !trimmed.isEmpty else { return }
+        if let made = MeetingNotes.createProject(trimmed, about: "") { create(made) } else { failed = true }
     }
 }
 
@@ -266,7 +367,7 @@ struct PromptView: View {
             Text(context).font(Theme.font(12)).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
             HStack {
-                ProjectPicker(selection: $c.project, projects: c.projects, empty: "Choose project", size: 14)
+                ProjectPicker(selection: $c.project, projects: c.projects, empty: "Choose project", size: 14, reload: c.reloadProjects)
                 Spacer()
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
             }
@@ -308,7 +409,7 @@ struct PromptView: View {
             Circle().strokeBorder(Theme.muted, lineWidth: 1.5).frame(width: 8, height: 8)
             Text("starts \(c.event.map { PromptCard.time($0.start) } ?? "")").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink)
             Rectangle().fill(Theme.rule).frame(width: 1, height: 16)
-            ProjectPicker(selection: $c.project, projects: c.projects, empty: "Choose project", urge: true)
+            ProjectPicker(selection: $c.project, projects: c.projects, empty: "Choose project", urge: true, reload: c.reloadProjects)
             Button("Record now") { c.recordNow() }.buttonStyle(PillButtonStyle(primary: true, small: true))
             Button { c.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                 .buttonStyle(RecordingHUD.IconPill()).help("Don't record this meeting")
