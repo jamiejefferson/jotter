@@ -83,7 +83,7 @@ enum Brief {
                 guard !text.isEmpty else { continue }
                 items.append(BriefItem(id: id, kind: .question, text: text, owner: "", due: "", overdue: false,
                                        note: note.url, line: line, done: done))
-            } else if section == "## Goals and actions", line.hasPrefix("- [") {
+            } else if section == "## Goals and actions" {
                 let (done, rest) = checkbox(line)
                 let a = action(rest)
                 guard !a.text.isEmpty else { continue }
@@ -146,7 +146,8 @@ enum Brief {
     static func rewritten(_ item: BriefItem, done: Bool) -> String {
         let (_, text) = checkbox(item.line)
         if done { return "- [x] \(text)" }
-        return item.kind == .action ? "- [ ] \(text)" : "- \(text)"
+        // An unticked action goes back to a plain bullet, so unticking never adds a task.
+        return "- \(text)"
     }
 
     /// Ticks or unticks the item in its note. Returns the line now in the note, or nil if

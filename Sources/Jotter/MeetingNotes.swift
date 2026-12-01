@@ -275,6 +275,27 @@ enum MeetingNotes {
         return note
     }
 
+    /// Adds an action to JJ's tasks, or takes it out: the action's line in the note becomes a
+    /// tick box or a plain bullet. A line already ticked off is left alone.
+    static func setTask(recording: URL, headline: String, text: String, _ on: Bool) {
+        let notesURL = recording.appendingPathComponent("notes.json")
+        guard let d = try? Data(contentsOf: notesURL), var notes = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              var actions = notes["actions"] as? [[String: Any]] else { return }
+        for i in actions.indices where actions[i]["headline"] as? String == headline && actions[i]["text"] as? String == text {
+            actions[i]["task"] = on
+        }
+        notes["actions"] = actions
+        if let out = try? JSONSerialization.data(withJSONObject: notes, options: [.prettyPrinted, .sortedKeys]) { try? out.write(to: notesURL) }
+        guard let path = readInfo(recording)["note"] as? String, let md = try? String(contentsOfFile: path, encoding: .utf8) else { return }
+        let body = "**\(headline)**: \(text) ("
+        let lines = md.components(separatedBy: "\n").map { line -> String in
+            if on, line.hasPrefix("- \(body)") { return "- [ ] " + line.dropFirst(2) }
+            if !on, line.hasPrefix("- [ ] \(body)") { return "- " + line.dropFirst(6) }
+            return line
+        }
+        try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
     /// Moves a filed note and its transcript to another project.
     static func move(recording: URL, to project: String) throws -> URL {
         var info = readInfo(recording)
@@ -336,7 +357,10 @@ enum MeetingNotes {
                 }
                 if let due = a["due"] as? String, !due.isEmpty { bits.append("due \(due)\((a["time"] as? String).map { $0.isEmpty ? "" : " \($0)" } ?? "")") }
                 if a["stated"] as? Bool == false { bits.append("suggested") }
-                return "- [ ] **\(a["headline"] as? String ?? "")**: \(a["text"] as? String ?? "") (\(bits.joined(separator: ", ")))"
+                // Only an action JJ chose is a tick box. Task lists that read the vault pick up
+                // every unticked box, so the rest are plain bullets.
+                let box = a["task"] as? Bool == true ? "- [ ] " : "- "
+                return "\(box)**\(a["headline"] as? String ?? "")**: \(a["text"] as? String ?? "") (\(bits.joined(separator: ", ")))"
             }
             for g in goals {
                 let key = g["key"] as? String ?? ""

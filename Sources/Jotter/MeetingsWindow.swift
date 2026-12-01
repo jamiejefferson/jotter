@@ -106,6 +106,11 @@ final class MeetingsModel: ObservableObject {
         move(item, to: name)
     }
 
+    func setTask(_ item: Item, headline: String, text: String, _ on: Bool) {
+        MeetingNotes.setTask(recording: item.id, headline: headline, text: text, on)
+        objectWillChange.send()
+    }
+
     func notes(_ item: Item) -> [String: Any] {
         (try? JSONSerialization.jsonObject(with: Data(contentsOf: item.id.appendingPathComponent("notes.json")))) as? [String: Any] ?? [:]
     }
@@ -368,6 +373,13 @@ struct MeetingsView: View {
                     StatusPill(text: who, style: mine ? .accent : who == "To be attributed" ? .dashed : .outline)
                     if let due = a["due"] as? String, !due.isEmpty { StatusPill(text: "due \(due)", style: .solid) }
                     if a["stated"] as? Bool == false { StatusPill(text: "suggested", style: .dashed) }
+                    Spacer()
+                    let task = a["task"] as? Bool == true
+                    Button(task ? "In tasks" : "Add to tasks") {
+                        m.setTask(item, headline: a["headline"] as? String ?? "", text: a["text"] as? String ?? "", !task)
+                    }
+                    .buttonStyle(PillButtonStyle(primary: task, small: true))
+                    .help(task ? "Take this out of your tasks" : "Make this a tick box in the note, so your task list picks it up")
                 }
             }
             .padding(.vertical, 10)
@@ -462,5 +474,28 @@ enum FileCheck {
         m.file(item, inFolder: folder)
         m.reload()
         print(m.problem ?? "filed in: \(m.items.first { $0.id == item.id }?.project ?? "?")")
+    }
+}
+
+/// `Jotter --task-check <copy of a recording folder> -notesFolder <scratch folder>`: writes the
+/// note again from the copy's notes.json, then adds one action to tasks and takes it out.
+enum TaskCheck {
+    static func run(recording: URL) {
+        guard let d = try? Data(contentsOf: recording.appendingPathComponent("notes.json")),
+              let notes = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let first = (notes["actions"] as? [[String: Any]])?.first else { print("no notes with actions"); return }
+        var info = MeetingNotes.readInfo(recording)
+        info["note"] = nil
+        guard let note = try? MeetingNotes.file(folder: recording, notes: notes, project: MeetingNotes.needsFiling, info: info) else { print("could not write the note"); return }
+        info["note"] = note.path
+        MeetingNotes.writeInfo(recording, info)
+        func show(_ label: String) {
+            let lines = ((try? String(contentsOf: note, encoding: .utf8)) ?? "").components(separatedBy: "\n")
+            print("\(label): \(lines.filter { $0.hasPrefix("- [ ] ") }.count) tick boxes, \(lines.filter { $0.hasPrefix("- **") }.count) plain actions")
+        }
+        show("written")
+        let h = first["headline"] as? String ?? "", t = first["text"] as? String ?? ""
+        MeetingNotes.setTask(recording: recording, headline: h, text: t, true); show("added one")
+        MeetingNotes.setTask(recording: recording, headline: h, text: t, false); show("removed it")
     }
 }
