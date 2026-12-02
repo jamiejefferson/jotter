@@ -95,8 +95,11 @@ final class CallWatcher {
         if PromptCard.shared.stage == .hidden, let e = Agenda.shared.starting(at: now, since: lastCheck) {
             let key = "\(e.title)|\(e.start.timeIntervalSince1970)"
             if offered.insert(key).inserted {
-                Notifier.log("card: \(e.title) at \(PromptCard.time(e.start))")
-                PromptCard.shared.ask(event: e, app: nil)
+                if Refusals.blocks(event: e) { Notifier.log("not asked, refused before: \(e.title)") }
+                else {
+                    Notifier.log("card: \(e.title) at \(PromptCard.time(e.start))")
+                    PromptCard.shared.ask(event: e, app: nil)
+                }
             }
         }
         for u in users where !asked.contains(u.key) {
@@ -105,9 +108,11 @@ final class CallWatcher {
             asked.formUnion(users.map { $0.key })
             // A card already up for this meeting covers it.
             guard PromptCard.shared.stage == .hidden else { break }
+            let event = Agenda.shared.current(at: now)
+            if Refusals.blocks(event: event) { Notifier.log("not asked, refused before: \(u.name) on the microphone"); break }
             lastPrompted = u.name
             Notifier.log("card: \(u.name) is using the microphone")
-            PromptCard.shared.ask(event: Agenda.shared.current(at: now), app: u.name)
+            PromptCard.shared.ask(event: event, app: u.name)
             break
         }
     }

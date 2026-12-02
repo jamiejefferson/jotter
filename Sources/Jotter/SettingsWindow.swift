@@ -50,6 +50,31 @@ struct SettingsView: View {
                     }
                     Toggle("Keep a dictation log on this Mac", isOn: $d.keepLog).toggleStyle(.checkbox).font(Theme.secondary)
                 }
+                section("During a call") {
+                    label("Jotter joins in")
+                    HStack(spacing: 6) {
+                        ForEach(JoinIn.choices, id: \.self) { n in
+                            Button(n == 0 ? "Off" : "Every \(n) min") { p.joinIn = n }.buttonStyle(SegmentStyle(on: p.joinIn == n))
+                        }
+                    }
+                    hint("Jotter reads the call so far and adds up to three questions, ideas or loose ends. Each read sends the transcript so far to the notes model and cost about 1p in testing.")
+                    Toggle("Look things up without being asked", isOn: $p.lookUp).toggleStyle(.checkbox).font(Theme.secondary)
+                    hint("When someone states a fact worth checking or asks for information, Jotter searches for it and adds one line with its sources. The search query leaves the providers that keep nothing, so it is written without names of people, clients or projects. Off or on, Jotter searches when you ask it to in the ask field, for example \u{201C}look up the NHS waiting list target\u{201D}.")
+                    Toggle("Right ⌘ keys", isOn: $p.keys).toggleStyle(.checkbox).font(Theme.secondary)
+                    hint("While Jotter is on screen, hold right ⌘ and press 1 to 4 for a view, J to ask, N for notes so far, B to fold, P to pause, full stop to stop, or R to record when Jotter asks. The app in front does not get those keys.")
+                    Toggle("Show the open sheet when sharing your screen", isOn: Binding(get: { r.brief.visibleWhenSharing }, set: { r.brief.visibleWhenSharing = $0; p.objectWillChange.send() })).toggleStyle(.checkbox).font(Theme.secondary)
+                    hint("Off: the open sheet is left out of your screen share. The strip is always shown.")
+                }
+                section("Meetings Jotter does not ask about") {
+                    if p.refused.isEmpty && !p.refuseNoInvite && !p.refusedToday {
+                        hint("None. \u{201C}Not this time\u{201D} on the question before a meeting can stop Jotter asking about a meeting series, about calls with no invite, or for the rest of the day.")
+                    }
+                    ForEach(p.refused, id: \.self) { title in
+                        refusal(title) { Refusals.askAgain(series: title); p.reloadRefusals() }
+                    }
+                    if p.refuseNoInvite { refusal("Calls with no calendar invite") { Refusals.withoutInvite = false; p.reloadRefusals() } }
+                    if p.refusedToday { refusal("Everything for the rest of today") { Refusals.today = false; p.reloadRefusals() } }
+                }
                 section("General") {
                     Toggle("Open at login", isOn: $r.openAtLogin).toggleStyle(.checkbox).font(Theme.secondary)
                     Toggle("Suggest recording when a call starts", isOn: $p.suggestRecording).toggleStyle(.checkbox).font(Theme.secondary)
@@ -64,6 +89,7 @@ struct SettingsView: View {
         .frame(width: 520)
         .frame(height: 680)
         .environment(\.colorScheme, .dark)
+        .onAppear { p.reloadRefusals() }
     }
 
     private func chooseFolder() {
@@ -85,6 +111,14 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 32).padding(.vertical, 22)
         Rectangle().fill(Theme.rule).frame(height: 1)
+    }
+
+    private func refusal(_ title: String, again: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title).font(Theme.secondary).foregroundStyle(Theme.body).lineLimit(1)
+            Spacer()
+            Button("Ask again", action: again).buttonStyle(PillButtonStyle(small: true))
+        }
     }
 
     private func label(_ s: String) -> some View { Text(s).font(Theme.kind).foregroundStyle(Theme.muted) }
@@ -111,9 +145,21 @@ final class ProfileModel: ObservableObject {
     @Published var about = Profile.about { didSet { Profile.about = about } }
     @Published var folder = Profile.notesFolder { didSet { Profile.notesFolder = folder } }
     @Published var suggestRecording = CallWatcher.enabled { didSet { CallWatcher.enabled = suggestRecording } }
+    @Published var joinIn = JoinIn.minutes { didSet { JoinIn.minutes = joinIn; Deck.shared.recorder.companion.schedule() } }
+    @Published var lookUp = JoinIn.lookUp { didSet { JoinIn.lookUp = lookUp } }
+    @Published var keys = CommandKeys.enabled { didSet { CommandKeys.enabled = keys } }
+    @Published var refused = Refusals.series
+    @Published var refuseNoInvite = Refusals.withoutInvite
+    @Published var refusedToday = Refusals.today
+
+    func reloadRefusals() {
+        refused = Refusals.series
+        refuseNoInvite = Refusals.withoutInvite
+        refusedToday = Refusals.today
+    }
 }
 
-/// Sends feedback to Supabase, where JJ reads and triages it.
+/// Sends feedback to Supabase, where the user reads and triages it.
 @MainActor
 final class FeedbackModel: ObservableObject {
     @Published var text = ""

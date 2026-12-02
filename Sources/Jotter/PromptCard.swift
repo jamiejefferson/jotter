@@ -54,23 +54,96 @@ final class Agenda {
     }
 }
 
-/// The card that offers to record a meeting. It names the project matched from the invite,
-/// says what earlier notes left open, and can wait and start by itself at the invite time.
+/// The meetings the user has said no to. A refused series or kind of call raises no question
+/// until "Ask again" in Settings.
+enum Refusals {
+    private static let d = UserDefaults.standard
+
+    static var series: [String] {
+        get { d.stringArray(forKey: "refusedSeries") ?? [] }
+        set { d.set(newValue, forKey: "refusedSeries") }
+    }
+    /// Calls an app starts with no calendar invite behind them.
+    static var withoutInvite: Bool {
+        get { d.bool(forKey: "refuseCallsWithoutInvite") }
+        set { d.set(newValue, forKey: "refuseCallsWithoutInvite") }
+    }
+    private static var day: String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+    static var today: Bool {
+        get { d.string(forKey: "refusedDay") == day }
+        set { d.set(newValue ? day : "", forKey: "refusedDay") }
+    }
+
+    private static func key(_ title: String) -> String { title.trimmingCharacters(in: .whitespaces).lowercased() }
+
+    static func refuse(series title: String) {
+        guard !key(title).isEmpty, !series.contains(where: { key($0) == key(title) }) else { return }
+        series.append(title.trimmingCharacters(in: .whitespaces))
+    }
+
+    static func askAgain(series title: String) { series.removeAll { key($0) == key(title) } }
+
+    /// True when the user has already said no to this kind of meeting.
+    static func blocks(event: WorkCalendar.Event?) -> Bool {
+        if today { return true }
+        if let event { return series.contains { key($0) == key(event.title) } }
+        return withoutInvite
+    }
+}
+
+/// Picks a project with the standard Finder panel, opened at the notes' Projects folder.
+/// New Folder in that panel makes a new project.
+@MainActor
+enum ProjectChooser {
+    static func choose(message: String = "Choose the project folder for this meeting, or make one with New Folder.",
+                       done: @escaping (String) -> Void) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        try? FileManager.default.createDirectory(at: Projects.folder, withIntermediateDirectories: true)
+        panel.directoryURL = Projects.folder
+        panel.prompt = "Choose"
+        panel.message = message
+        // Above Jotter's own floating surface, which would otherwise cover it.
+        panel.level = .modalPanel
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { response in
+            guard response == .OK, let url = panel.url, let name = project(for: url) else { return }
+            done(name)
+        }
+    }
+
+    /// The project a chosen folder belongs to: anything inside a project folder counts as
+    /// that project, and a new folder becomes one. Nil for a folder outside Projects.
+    static func project(for url: URL, about: String = "") -> String? {
+        let chosen = url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        let projects = Projects.folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        guard chosen.count > projects.count, chosen.starts(with: projects) else { return nil }
+        return MeetingNotes.createProject(chosen[projects.count], about: about)
+    }
+}
+
+/// The question Jotter asks before a meeting. It names the project matched from the invite,
+/// says who is invited and what earlier notes left open, and can wait and start by itself
+/// at the invite time. The deck draws it.
 @MainActor
 final class PromptCard: ObservableObject {
     static let shared = PromptCard()
     enum Stage { case hidden, asking, waiting }
 
-    @Published private(set) var stage: Stage = .hidden
+    @Published private(set) var stage: Stage = .hidden { didSet { if stage != oldValue { Deck.shared.refresh() } } }
     @Published private(set) var event: WorkCalendar.Event?
-    /// The app holding the microphone, when that is what raised the card.
+    /// The app holding the microphone, when that is what raised the question.
     @Published private(set) var app: String?
     @Published private(set) var matched = false
-    @Published private(set) var projects: [String] = []
     @Published private(set) var summary = ""
     @Published var project = "" { didSet { if project != oldValue { matched = false; summarise() } } }
 
-    private var panel: NSPanel?
     private var startTimer: Timer?
     private var expiry: Timer?
     var preview = false
@@ -83,18 +156,28 @@ final class PromptCard: ObservableObject {
     /// True when "Start at" can be offered: the invite time is still ahead.
     var canWait: Bool { event.map { $0.start.timeIntervalSinceNow > 20 } ?? false }
 
+    /// "With Hannah Reid, Michael Osei and 2 others", from the invite.
+    var people: String {
+        let names = event?.invitees ?? []
+        guard !names.isEmpty else { return "" }
+        let shown = names.prefix(3).joined(separator: ", ")
+        let rest = names.count - 3
+        return "With \(shown)" + (rest > 0 ? " and \(rest) other\(rest == 1 ? "" : "s")" : "")
+    }
+
+    /// What the invite says the meeting is for, without the join details.
+    var about: String { event.map { MeetingNotes.inviteAbout($0.description) } ?? "" }
+
     func ask(event: WorkCalendar.Event?, app: String?) {
         self.event = event
         self.app = app
-        projects = Projects.list()
-        let match = event.flatMap { ProjectMatch.project(forInvite: $0.title, projects: projects) }
+        let match = event.flatMap { ProjectMatch.project(forInvite: $0.title) }
         project = match ?? ""
         matched = match != nil
         summarise()
         stage = .asking
-        show()
         expiry?.invalidate()
-        // An untouched card for a calendar meeting goes ten minutes after the start.
+        // An untouched question for a calendar meeting goes ten minutes after the start.
         if app == nil, let event {
             expiry = Timer.scheduledTimer(withTimeInterval: max(60, event.start.timeIntervalSinceNow + 600), repeats: false) { _ in
                 Task { @MainActor in if PromptCard.shared.stage == .asking { PromptCard.shared.close() } }
@@ -113,22 +196,25 @@ final class PromptCard: ObservableObject {
             + "\(count(b.actions.count, "action to chase", "actions to chase"))."
     }
 
+    func chooseProject() {
+        ProjectChooser.choose { [weak self] name in self?.project = name }
+    }
+
     func recordNow() {
         let project = self.project
         hide()
-        let r = JotterApp.recorder
+        let r = Deck.shared.recorder
         if !r.isRecording {
             r.start(.meeting, project: project)
             CallWatcher.shared.recordingStartedFromPrompt()
         }
     }
 
-    /// Shrinks to a small bar and records by itself at the invite time.
+    /// Shrinks to the strip and records by itself at the invite time.
     func startAtInvite() {
         guard let event, canWait else { return recordNow() }
         expiry?.invalidate()
         stage = .waiting
-        show()
         startTimer?.invalidate()
         startTimer = Timer.scheduledTimer(withTimeInterval: event.start.timeIntervalSinceNow, repeats: false) { _ in
             Task { @MainActor in if PromptCard.shared.stage == .waiting { PromptCard.shared.recordNow() } }
@@ -137,7 +223,19 @@ final class PromptCard: ObservableObject {
 
     func close() { hide() }
 
-    /// The call that raised the card has ended, so the question no longer applies.
+    enum Refusal { case series, withoutInvite, today }
+
+    /// "Not this time", with the choice to stop asking about meetings like this one.
+    func refuse(_ kind: Refusal) {
+        switch kind {
+        case .series: if let event { Refusals.refuse(series: event.title) }
+        case .withoutInvite: Refusals.withoutInvite = true
+        case .today: Refusals.today = true
+        }
+        hide()
+    }
+
+    /// The call that raised the question has ended, so it no longer applies.
     func withdrawMicPrompt() {
         if stage == .asking, app != nil { hide() }
     }
@@ -146,55 +244,22 @@ final class PromptCard: ObservableObject {
         startTimer?.invalidate(); startTimer = nil
         expiry?.invalidate(); expiry = nil
         stage = .hidden
-        panel?.orderOut(nil)
     }
 
-    /// The project for a recording started by hand: the one on the card if it is for this
-    /// meeting, otherwise the match for the invite in progress. The card then steps aside.
+    /// The project for a recording started by hand: the one in the question if it is for this
+    /// meeting, otherwise the match for the invite in progress. The question then steps aside.
     func claimProject(at now: Date = Date()) -> (project: String, event: WorkCalendar.Event?) {
         if stage != .hidden {
             let p = project, e = event
             hide()
-            if !p.isEmpty { return (p, e) }
+            if !p.isEmpty || e != nil { return (p, e) }
         }
         let e = Agenda.shared.current(at: now)
         return (e.flatMap { ProjectMatch.project(forInvite: $0.title) } ?? "", e)
     }
-
-    private func show() {
-        if panel == nil {
-            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
-                            styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
-            p.isOpaque = false
-            p.backgroundColor = .clear
-            p.level = .floating
-            p.hasShadow = true
-            p.isMovableByWindowBackground = true
-            p.hidesOnDeactivate = false
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-            let host = NSHostingController(rootView: AnyView(PromptView().environmentObject(self)))
-            host.sizingOptions = [.preferredContentSize]
-            p.contentViewController = host
-            p.appearance = Theme.appearance
-            panel = p
-        }
-        guard let panel else { return }
-        let wasVisible = panel.isVisible
-        // Let the view take its new shape, then keep the top edge where it was.
-        DispatchQueue.main.async {
-            let size = panel.contentView?.fittingSize ?? panel.frame.size
-            if wasVisible {
-                panel.setFrame(NSRect(x: panel.frame.minX, y: panel.frame.maxY - size.height, width: size.width, height: size.height), display: true)
-            } else if let screen = NSScreen.main {
-                let f = screen.visibleFrame
-                panel.setFrame(NSRect(x: f.midX - size.width / 2, y: f.maxY - size.height - 12, width: size.width, height: size.height), display: true)
-            }
-            panel.orderFrontRegardless()
-        }
-    }
 }
 
-/// Six dots that say the surface can be dragged.
+/// Six dots that move the surface when dragged.
 struct DragGrip: View {
     var body: some View {
         VStack(spacing: 3) {
@@ -207,115 +272,49 @@ struct DragGrip: View {
         }
         .foregroundStyle(Theme.outline)
         .frame(width: 10, height: 16)
-        .help("Drag to move")
+        // The drag area reaches past the dots, so the grip is easy to catch.
+        .overlay(WindowDrag().padding(.horizontal, -7).padding(.vertical, -6))
     }
 }
 
-/// A project menu bound to any choice. `empty` is what it reads before a project is picked.
-struct ProjectPicker: View {
-    @Binding var selection: String
-    let projects: [String]
-    var empty = "Project…"
+/// Moves its window when dragged. The deck is never the active window, so the first click
+/// has to start the drag.
+private struct WindowDrag: NSViewRepresentable {
+    final class Area: NSView {
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    }
+
+    func makeNSView(context: Context) -> Area {
+        let v = Area()
+        v.toolTip = "Drag to move"
+        return v
+    }
+
+    func updateNSView(_ v: Area, context: Context) {}
+}
+
+/// The project a meeting is filed under. Pressing it opens the Finder panel at the notes'
+/// Projects folder.
+struct ProjectButton: View {
+    let project: String
+    var empty = "Choose project"
     var urge = false
     var size: CGFloat = 12
-    var chevron = false
+    let choose: () -> Void
 
     var body: some View {
-        Menu {
-            Button("Decide later") { selection = "" }
-            Divider()
-            ForEach(projects.prefix(12), id: \.self) { p in Button(p) { selection = p } }
-            if projects.count > 12 {
-                Menu("All projects") {
-                    ForEach(projects.sorted(), id: \.self) { p in Button(p) { selection = p } }
-                }
-            }
-        } label: {
+        Button(action: choose) {
             HStack(spacing: 6) {
-                Text(selection.isEmpty ? empty : selection).font(Theme.font(size, selection.isEmpty ? .regular : .medium)).lineLimit(1)
-                if chevron { Image(systemName: "chevron.down").font(.system(size: size - 4, weight: .semibold)) }
+                Image(systemName: "folder").font(.system(size: size - 2, weight: .semibold))
+                Text(project.isEmpty ? empty : project).font(Theme.font(size, project.isEmpty ? .regular : .medium)).lineLimit(1)
             }
-            .foregroundStyle(selection.isEmpty ? (urge ? Theme.accentText : Theme.muted) : Theme.ink)
+            .foregroundStyle(project.isEmpty ? (urge ? Theme.accentText : Theme.muted) : Theme.ink)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-    }
-}
-
-struct PromptView: View {
-    @EnvironmentObject var c: PromptCard
-
-    var body: some View {
-        Group {
-            if c.stage == .waiting { waiting } else { card }
-        }
-        .environment(\.colorScheme, .dark)
-    }
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                DragGrip()
-                Dot()
-                Text("Jot notes for this meeting?").font(Theme.font(15, .semibold)).foregroundStyle(Theme.ink)
-                Spacer()
-                Button { c.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted) }
-                    .buttonStyle(.plain).help("Close")
-            }
-            Text(context).font(Theme.font(12)).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
-            HStack {
-                ProjectPicker(selection: $c.project, projects: c.projects, empty: "Choose project", size: 14)
-                Spacer()
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(Capsule().fill(Theme.subtleFill))
-            .overlay(Capsule().strokeBorder(Theme.subtleLine))
-            .padding(.top, 8)
-            if !c.summary.isEmpty {
-                Text(c.summary).font(Theme.font(13, .light)).foregroundStyle(Theme.body)
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
-            }
-            HStack(spacing: 8) {
-                Button("Record now") { c.recordNow() }.buttonStyle(PillButtonStyle(primary: true))
-                if c.canWait, let e = c.event {
-                    Button("Start at \(PromptCard.time(e.start))") { c.startAtInvite() }.buttonStyle(PillButtonStyle())
-                }
-            }
-            .padding(.top, 16)
-        }
-        .padding(.horizontal, 18).padding(.vertical, 16)
-        .frame(width: 400, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.ground))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.subtleLine, lineWidth: 1))
-    }
-
-    /// One line saying why the card is here and how sure the project is.
-    private var context: String {
-        if let e = c.event {
-            let what = "\u{201C}\(e.title)\u{201D} at \(PromptCard.time(e.start))"
-            return c.matched ? "Project, matched from \(what)" : "Project for \(what)"
-        }
-        if let app = c.app { return "\(app) is using your microphone." }
-        return "Project"
-    }
-
-    private var waiting: some View {
-        HStack(spacing: 12) {
-            DragGrip()
-            Circle().strokeBorder(Theme.muted, lineWidth: 1.5).frame(width: 8, height: 8)
-            Text("starts \(c.event.map { PromptCard.time($0.start) } ?? "")").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink)
-            Rectangle().fill(Theme.rule).frame(width: 1, height: 16)
-            ProjectPicker(selection: $c.project, projects: c.projects, empty: "Choose project", urge: true)
-            Button("Record now") { c.recordNow() }.buttonStyle(PillButtonStyle(primary: true, small: true))
-            Button { c.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
-                .buttonStyle(RecordingHUD.IconPill()).help("Don't record this meeting")
-        }
-        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
-        .background(Capsule().fill(Theme.ground))
-        .overlay(Capsule().strokeBorder(Theme.subtleLine, lineWidth: 1))
-        .fixedSize()
+        .buttonStyle(.plain)
+        .help("Choose the project folder, or make one with New Folder")
     }
 }

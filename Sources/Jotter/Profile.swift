@@ -32,15 +32,11 @@ enum Profile {
     }
 
     /// The folder notes are filed in: `Projects/<project>/Meetings/` and `Meetings/Needs filing/`
-    /// inside it. Defaults to an Obsidian vault called JacqVault where one exists (JJ's), else
-    /// `~/Documents/Jotter`.
+    /// inside it. Defaults to `~/Documents/Jotter`.
     static var notesFolder: URL {
         get {
             if let p = nonEmpty(d.string(forKey: "notesFolder")) { return URL(fileURLWithPath: p, isDirectory: true) }
-            let home = URL(fileURLWithPath: NSHomeDirectory())
-            let vault = home.appendingPathComponent("Documents/_Obsidian Vaults/JacqVault", isDirectory: true)
-            if FileManager.default.fileExists(atPath: vault.path) { return vault }
-            return home.appendingPathComponent("Documents/Jotter", isDirectory: true)
+            return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/Jotter", isDirectory: true)
         }
         set { d.set(newValue.path, forKey: "notesFolder") }
     }

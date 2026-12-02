@@ -8,6 +8,10 @@ enum Entry {
             MainActor.assumeIsolated { FileCheck.run(recording: URL(fileURLWithPath: CommandLine.arguments[2]), folder: URL(fileURLWithPath: CommandLine.arguments[3])) }
             return
         }
+        if CommandLine.arguments.dropFirst().first == "--task-check", CommandLine.arguments.count > 2 {
+            TaskCheck.run(recording: URL(fileURLWithPath: CommandLine.arguments[2]))
+            return
+        }
         if CommandLine.arguments.dropFirst().first == "--mic-users" {
             MainActor.assumeIsolated {
                 if let pid = CommandLine.arguments.dropFirst(2).first.flatMap({ pid_t($0) }) {
@@ -54,6 +58,9 @@ enum Entry {
         }
         if SelfTest.run(CommandLine.arguments) { return }
         if Transcribe.run(CommandLine.arguments) { return }
+        if LiveCheck.run(CommandLine.arguments) { return }
+        if JoinCheck.run(CommandLine.arguments) { return }
+        if RecordCheck.run(CommandLine.arguments) { return }
         for (flag, name) in [("--show-settings", "com.eqtr.jotter.showSettings"), ("--show-feedback", "com.eqtr.jotter.showFeedback"),
                              ("--check-update", "com.eqtr.jotter.checkUpdate"), ("--install-update", "com.eqtr.jotter.installUpdate")]
         where CommandLine.arguments.dropFirst().first == flag {
@@ -281,13 +288,13 @@ struct PanelView: View {
                 .onSubmit { r.stop() }
             HStack(spacing: 8) {
                 Text("Project").font(Theme.secondary).foregroundStyle(Theme.muted)
-                ProjectMenu()
+                ProjectButton(project: r.project) { r.chooseProject() }
                 Spacer()
             }
             HStack(spacing: 8) {
                 Button(r.paused ? "Resume" : "Pause") { r.togglePause() }
                     .buttonStyle(PillButtonStyle())
-                    .help("Pause goes off the record without ending the meeting · ⌃⌥⌘P")
+                    .help("Pause goes off the record without ending the meeting · right ⌘ P")
                 Button { r.stop() } label: { Label("Stop and save", systemImage: "stop.fill").frame(maxWidth: .infinity) }
                     .buttonStyle(PillButtonStyle(primary: true))
             }
@@ -386,7 +393,7 @@ enum BriefCheck {
     static func run(project: String, invite: String?) {
         if let invite { print("invite \"\(invite)\" matches: \(ProjectMatch.project(forInvite: invite) ?? "nothing")") }
         let b = Brief.load(project: project)
-        print("\(b.notes.count) notes, last met \(b.lastMet.map(BriefPanel.day) ?? "never")")
+        print("\(b.notes.count) notes, last met \(b.lastMet.map(BriefPane.day) ?? "never")")
         print("Open questions (\(b.questions.count)):")
         for q in b.questions { print("  ○ \(q.text)   [\(q.note.lastPathComponent)]") }
         print("Actions to chase (\(b.actions.count)):")
@@ -440,14 +447,27 @@ enum BriefCheck {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let recorder = Recorder(preview: true)
+        Deck.shared.recorder = recorder
         switch surface {
+        case "review":
+            // <project> here is a recording folder.
+            recorder.brief.visibleWhenSharing = true
+            Deck.shared.review(URL(fileURLWithPath: project))
         case "card", "waiting":
             let start = Date().addingTimeInterval(4 * 60)
             PromptCard.shared.ask(event: WorkCalendar.Event(title: "\(project.replacingOccurrences(of: "-", with: " ")) weekly", start: start,
-                                                             end: start.addingTimeInterval(1800), invitees: [], description: ""), app: nil)
+                                                             end: start.addingTimeInterval(1800),
+                                                             invitees: ["Hannah Reid", "Michael Osei", "Priya Nair", "Tom Abara", "Lena Voss"],
+                                                             description: "Agree the price range for each roadmap item before the board pack goes out."), app: nil)
             if surface == "waiting" { PromptCard.shared.startAtInvite() }
+        case "result":
+            recorder.previewResult()
         default:
-            recorder.previewRecording(project: project, open: surface == "panel")
+            // panel, or panel-notes, panel-transcript to open on another view.
+            if surface.hasSuffix("-notes") { Deck.shared.model.pane = .notes }
+            if surface.hasSuffix("-transcript") { Deck.shared.model.pane = .transcript }
+            recorder.previewRecording(project: project, open: surface.hasPrefix("panel"), whisper: surface == "whisper")
+            if surface == "keys" { Deck.shared.model.keysHeld = true }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
         app.run()

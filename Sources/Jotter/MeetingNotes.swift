@@ -40,7 +40,7 @@ enum MeetingNotes {
         let data = try JSONSerialization.data(withJSONObject: notes, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: folder.appendingPathComponent("notes.json"))
 
-        // JJ's own choice wins; then the model's, if it is sure and the project exists.
+        // The user's own choice wins; then the model's, if it is sure and the project exists.
         var project = chosen
         if project.isEmpty, let p = notes["project"] as? String, !p.isEmpty,
            (notes["confidence"] as? Double ?? 0) >= confidenceToFile, Projects.list().contains(p) {
@@ -52,6 +52,57 @@ enum MeetingNotes {
         info["notesModel"] = model
         writeInfo(folder, info)
         return note
+    }
+
+    /// Notes from any transcript text, without filing anything. Used part-way through a call.
+    static func write(transcript: String, started: Date, chosenProject: String, invite: [String: Any]?) async throws -> [String: Any] {
+        try await call(buildPrompt(transcript: transcript, started: started, chosenProject: chosenProject, invite: invite))
+    }
+
+    /// Writes a filed note again where it is, after something that belongs in it has changed.
+    static func rewrite(recording: URL) {
+        var info = readInfo(recording)
+        guard let path = info["note"] as? String, FileManager.default.fileExists(atPath: path),
+              let d = try? Data(contentsOf: recording.appendingPathComponent("notes.json")),
+              let notes = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+        let url = URL(fileURLWithPath: path)
+        let project = url.path.hasPrefix(folder(for: needsFiling).path) ? needsFiling
+            : url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+        if let note = try? file(folder: recording, notes: notes, project: project, info: info) {
+            info["note"] = note.path
+            writeInfo(recording, info)
+        }
+    }
+
+    /// The notes as plain text, for pasting somewhere else.
+    static func plain(_ notes: [String: Any]) -> String {
+        var out: [String] = []
+        let s = { (k: String) in notes[k] as? String ?? "" }
+        if !s("title").isEmpty { out += [s("title"), ""] }
+        if !s("gist").isEmpty { out += [s("gist"), ""] }
+        if !s("summary").isEmpty { out += [s("summary"), ""] }
+        let decisions = (notes["decisions"] as? [String]) ?? []
+        if !decisions.isEmpty { out += ["Decisions"] + decisions.map { "- \($0)" } + [""] }
+        let actions = actionsText(notes)
+        if !actions.isEmpty { out += ["Actions", actions, ""] }
+        let questions = (notes["openQuestions"] as? [String]) ?? []
+        if !questions.isEmpty { out += ["Open questions"] + questions.map { "- \($0)" } + [""] }
+        return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// One line per action: what, who and when.
+    static func actionsText(_ notes: [String: Any]) -> String {
+        ((notes["actions"] as? [[String: Any]]) ?? []).map { a -> String in
+            var who = ""
+            switch a["attribution"] as? String {
+            case "me": who = Profile.shortName
+            case "other": who = a["owner"] as? String ?? ""
+            default: break
+            }
+            let due = (a["due"] as? String).flatMap { $0.isEmpty ? nil : "due \($0)" }
+            let bits = [who.isEmpty ? nil : who, due, a["stated"] as? Bool == false ? "suggested" : nil].compactMap { $0 }
+            return "- \(a["headline"] as? String ?? ""): \(a["text"] as? String ?? "")" + (bits.isEmpty ? "" : " (\(bits.joined(separator: ", ")))")
+        }.joined(separator: "\n")
     }
 
     static func readInfo(_ folder: URL) -> [String: Any] {
@@ -133,15 +184,22 @@ enum MeetingNotes {
     private static func inviteText(_ invite: [String: Any]?) -> String {
         guard let invite, let title = invite["title"] as? String else { return "No matching calendar invite." }
         let names = (invite["invitees"] as? [String]) ?? []
-        let about = (invite["description"] as? String ?? "").components(separatedBy: "\n")
-            .filter { l in
-                // Keep what the meeting is about; drop Teams join details, passcodes and dividers.
-                let t = l.trimmingCharacters(in: .whitespaces)
-                return !t.isEmpty && !t.contains("http") && !t.hasPrefix("__") && !t.lowercased().contains("teams")
-                    && !["passcode", "meeting id", "join", "need help", "for organizers", "dial"].contains { t.lowercased().hasPrefix($0) }
-            }.prefix(6).joined(separator: " / ")
+        let about = inviteAbout(invite["description"] as? String ?? "")
         return "Calendar invite: \"\(title)\"" + (names.isEmpty ? "" : ", invited: \(names.joined(separator: ", "))")
             + (about.isEmpty ? "" : "\nInvite description: \(about.prefix(600))")
+    }
+
+    /// What an invite's description says the meeting is about: Teams join details, passcodes,
+    /// address lines and dividers are left out.
+    static func inviteAbout(_ description: String) -> String {
+        description.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n")
+            .filter { l in
+                let t = l.trimmingCharacters(in: .whitespaces)
+                let low = t.lowercased()
+                return !t.isEmpty && !t.contains("http") && !t.hasPrefix("__") && !low.contains("teams")
+                    && !["passcode", "meeting id", "join", "need help", "for organizers", "dial", "from:", "to:", "cc:",
+                         "required attendees:", "optional attendees:", "organizer:", "sent:", "subject:", "when:", "where:"].contains { low.hasPrefix($0) }
+            }.prefix(6).joined(separator: " / ")
     }
 
     // MARK: New projects
@@ -256,7 +314,7 @@ enum MeetingNotes {
         let name = "\(day.string(from: started))-\(Store.slug(title))"
         let dir = folder(for: project)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        // Keep JJ's own notes if the note is being written again.
+        // Keep the user's own notes if the note is being written again.
         let old = (info["note"] as? String).map { URL(fileURLWithPath: $0) }
         let oldText = old.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
         let mine = oldText.flatMap(myNotes) ?? ""
@@ -273,6 +331,27 @@ enum MeetingNotes {
         try (oldText.map { Brief.carryTicks(from: $0, into: fresh) } ?? fresh)
             .write(to: note, atomically: true, encoding: .utf8)
         return note
+    }
+
+    /// Adds an action to the user's tasks, or takes it out: the action's line in the note becomes a
+    /// tick box or a plain bullet. A line already ticked off is left alone.
+    static func setTask(recording: URL, headline: String, text: String, _ on: Bool) {
+        let notesURL = recording.appendingPathComponent("notes.json")
+        guard let d = try? Data(contentsOf: notesURL), var notes = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              var actions = notes["actions"] as? [[String: Any]] else { return }
+        for i in actions.indices where actions[i]["headline"] as? String == headline && actions[i]["text"] as? String == text {
+            actions[i]["task"] = on
+        }
+        notes["actions"] = actions
+        if let out = try? JSONSerialization.data(withJSONObject: notes, options: [.prettyPrinted, .sortedKeys]) { try? out.write(to: notesURL) }
+        guard let path = readInfo(recording)["note"] as? String, let md = try? String(contentsOfFile: path, encoding: .utf8) else { return }
+        let body = "**\(headline)**: \(text) ("
+        let lines = md.components(separatedBy: "\n").map { line -> String in
+            if on, line.hasPrefix("- \(body)") { return "- [ ] " + line.dropFirst(2) }
+            if !on, line.hasPrefix("- [ ] \(body)") { return "- " + line.dropFirst(6) }
+            return line
+        }
+        try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
     }
 
     /// Moves a filed note and its transcript to another project.
@@ -336,7 +415,10 @@ enum MeetingNotes {
                 }
                 if let due = a["due"] as? String, !due.isEmpty { bits.append("due \(due)\((a["time"] as? String).map { $0.isEmpty ? "" : " \($0)" } ?? "")") }
                 if a["stated"] as? Bool == false { bits.append("suggested") }
-                return "- [ ] **\(a["headline"] as? String ?? "")**: \(a["text"] as? String ?? "") (\(bits.joined(separator: ", ")))"
+                // Only an action the user chose is a tick box. Task lists that read the vault pick up
+                // every unticked box, so the rest are plain bullets.
+                let box = a["task"] as? Bool == true ? "- [ ] " : "- "
+                return "\(box)**\(a["headline"] as? String ?? "")**: \(a["text"] as? String ?? "") (\(bits.joined(separator: ", ")))"
             }
             for g in goals {
                 let key = g["key"] as? String ?? ""
@@ -348,8 +430,15 @@ enum MeetingNotes {
             let loose = actions.filter { a in !goals.contains { $0["key"] as? String == a["goalKey"] as? String } }
             if !loose.isEmpty { md += ["### Other actions"] + loose.map(line) + [""] }
         }
-        let questions = (notes["openQuestions"] as? [String]) ?? []
+        // Questions the user added during the call and left open sit with the ones the notes found.
+        var questions = (notes["openQuestions"] as? [String]) ?? []
+        for q in (info["questions"] as? [String]) ?? [] where !questions.contains(q) { questions.append(q) }
         if !questions.isEmpty { md += ["## Open questions"] + questions.map { "- \($0)" } + [""] }
+        let asked = Companion.saved(in: recording).filter { $0.kind == .youAsked && !$0.more.isEmpty }.reversed()
+        if !asked.isEmpty {
+            md.append("## Asked in the meeting")
+            for a in asked { md += ["**\(a.line)** (asked at \(Transcribe.clock(a.at)))", "", a.more, ""] }
+        }
         md += ["## My notes", mine, ""]
         return md.joined(separator: "\n")
     }

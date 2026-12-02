@@ -69,7 +69,7 @@ enum Store {
 
 @MainActor
 final class Recorder: ObservableObject {
-    @Published private(set) var kind: Kind?
+    @Published private(set) var kind: Kind? { didSet { if kind != oldValue, !previewing { Deck.shared.refresh() } } }
     @Published private(set) var startedAt: Date?
     @Published var label = ""
     @Published private(set) var elapsed: TimeInterval = 0
@@ -82,7 +82,8 @@ final class Recorder: ObservableObject {
     @Published private(set) var transcribing = false
     @Published private(set) var writingNotes = false
     /// True while the bar shows what happened after a meeting stopped (notes ready, or why not).
-    @Published private(set) var showingResult = false
+    @Published private(set) var showingResult = false { didSet { if showingResult != oldValue, !previewing { Deck.shared.refresh() } } }
+    private var previewing = false
     private var resultTimer: Timer?
     /// Meetings shorter than this are taken as an accidental double tap and thrown away.
     static let accidentalSeconds = 5.0
@@ -97,10 +98,57 @@ final class Recorder: ObservableObject {
     }
     /// What the project's earlier notes left open, shown beside the recording.
     let brief = BriefModel()
+    /// The words of the call while it runs.
+    let live = LiveTranscript()
+    /// Jotter's side of the meeting: what it noticed and the questions the user asked it.
+    let companion = Companion()
     /// The calendar invite this recording was matched to when it started, if any.
-    private var invite: WorkCalendar.Event?
+    @Published private(set) var invite: WorkCalendar.Event?
+
+    /// What the open sheet calls this meeting.
+    var meetingTitle: String { invite?.title ?? (project.isEmpty ? "Meeting" : project) }
+
+    /// "With Hannah Reid, Michael Osei and 2 others", from the invite.
+    var people: String {
+        let names = invite?.invitees ?? []
+        guard !names.isEmpty else { return "" }
+        let rest = names.count - 4
+        return "With \(names.prefix(4).joined(separator: ", "))" + (rest > 0 ? " and \(rest) other\(rest == 1 ? "" : "s")" : "")
+    }
+
+    private var inviteInfo: [String: Any]? {
+        guard let e = invite else { return nil }
+        return ["title": e.title, "invitees": e.invitees, "start": ISO8601DateFormatter().string(from: e.start),
+                "end": ISO8601DateFormatter().string(from: e.end), "description": String(e.description.prefix(1500))]
+    }
+
+    func chooseProject() {
+        ProjectChooser.choose { [weak self] name in self?.project = name }
+    }
+
+    /// Notes from everything said so far, while the recording carries on.
+    func writeNotesSoFar() {
+        guard kind == .meeting, let startedAt else { return }
+        companion.writeNotesSoFar(started: startedAt, project: project, invite: inviteInfo)
+    }
+
+    /// What Jotter's reads and answers know besides the transcript.
+    private func companionContext() -> String {
+        var parts: [String] = []
+        if !project.isEmpty { parts.append("Project: \(project)") }
+        if let e = invite {
+            parts.append("Calendar invite: \"\(e.title)\"" + (e.invitees.isEmpty ? "" : ", invited: \(e.invitees.joined(separator: ", "))"))
+            let about = MeetingNotes.inviteAbout(e.description)
+            if !about.isEmpty { parts.append("Invite description: \(about.prefix(600))") }
+        }
+        if let aim = brief.briefing?.aim, !aim.isEmpty { parts.append("Today's aim: \(aim)") }
+        let open = brief.questions.filter { !$0.done }.map { "- \($0.text)" }
+        if !open.isEmpty { parts.append("Questions \(Profile.firstName) wants answered:\n" + open.prefix(12).joined(separator: "\n")) }
+        return parts.joined(separator: "\n")
+    }
     /// Vault projects, read when a recording starts.
     @Published private(set) var projects: [String] = []
+    func reloadProjects() { projects = Projects.list() }
     @Published var openAtLogin = SMAppService.mainApp.status == .enabled {
         didSet {
             do {
@@ -121,13 +169,12 @@ final class Recorder: ObservableObject {
     /// Spans of the recording that were paused, in seconds from the start.
     private var pauses: [(from: Double, to: Double)] = []
     private var pausedAt: Date?
-    private var hud: RecordingHUD?
 
     var isRecording: Bool { kind != nil }
 
     /// `preview` builds a recorder that only drives the views: no hot keys, no recovery.
     init(preview: Bool = false) {
-        if preview { brief.preview = true; return }
+        if preview { brief.preview = true; previewing = true; return }
         hotKey = HotKey(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(controlKey | optionKey | cmdKey)) { [weak self] in
             Task { @MainActor in self?.hotKeyPressed() }
         }
@@ -222,6 +269,7 @@ final class Recorder: ObservableObject {
         callHeard = false
         label = ""
         invite = nil
+        brief.reset()
         project = ""
         projects = Projects.list()
         if kind == .meeting {
@@ -232,10 +280,17 @@ final class Recorder: ObservableObject {
         pauses = []
         pausedAt = nil
         paused = false
-        if hud == nil { hud = RecordingHUD(recorder: self) }
         showingResult = false
         resultTimer?.invalidate()
-        hud?.show()
+        if kind == .meeting {
+            live.start(mic: mic?.writer, call: call?.writer, startedAt: now)
+            companion.begin(folder: folder,
+                            transcript: { [weak self] in self?.live.text() ?? "" },
+                            clock: { [weak self] in self?.elapsed ?? 0 },
+                            context: { [weak self] in self?.companionContext() ?? "" })
+        }
+        Deck.shared.model.pane = .brief
+        Deck.shared.refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -260,12 +315,17 @@ final class Recorder: ObservableObject {
         if let pausedAt { pauses.append((pausedAt.timeIntervalSince(startedAt), Date().timeIntervalSince(startedAt))) }
         let pauses = self.pauses.map { ["from": $0.from.rounded(), "to": $0.to.rounded()] }
         let project = self.project
-        brief.open = false
+        let inviteInfo = self.inviteInfo
+        let questions = brief.openAdded
+        Deck.shared.model.fold()
+        for w in [mic?.writer, call?.writer] { w?.tap = nil }
+        live.stop()
+        companion.end()
         pausedAt = nil
         paused = false
         // A meeting keeps the bar, which follows the notes through to "ready".
         let accidental = kind == .meeting && Date().timeIntervalSince(startedAt) < Self.accidentalSeconds
-        if kind == .meeting && !accidental { showingResult = true } else { hud?.hide() }
+        if kind == .meeting && !accidental { showingResult = true }
         timer?.invalidate()
         timer = nil
         mic?.stop()
@@ -310,7 +370,7 @@ final class Recorder: ObservableObject {
                 await MainActor.run { self.saving = false }
                 return
             }
-            let info: [String: Any] = [
+            var info: [String: Any] = [
                 "app": "Jotter \(Updater.current)", "kind": kind.rawValue, "label": label,
                 "startedAt": Store.iso(startedAt), "endedAt": Store.iso(endedAt),
                 "seconds": endedAt.timeIntervalSince(startedAt).rounded(),
@@ -318,6 +378,8 @@ final class Recorder: ObservableObject {
                 "callSource": kind == .meeting ? "All audio playing on this Mac" : NSNull(),
                 "pauses": pauses, "project": project,
             ]
+            if let inviteInfo { info["invite"] = inviteInfo }
+            if !questions.isEmpty { info["questions"] = questions }
             if let data = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted, .sortedKeys]) {
                 try? data.write(to: folder.appendingPathComponent("info.json"))
             }
@@ -328,6 +390,8 @@ final class Recorder: ObservableObject {
                     .appendingPathComponent("\(folder.lastPathComponent)-\(slug)", isDirectory: true)
                 if (try? FileManager.default.moveItem(at: folder, to: renamed)) != nil { final = renamed }
             }
+            let kept = final
+            await MainActor.run { self.companion.end(movedTo: kept) }
             let saved = Saved(folder: final, kind: kind, seconds: endedAt.timeIntervalSince(startedAt),
                               warning: problems.isEmpty ? nil : problems.joined(separator: " "))
             await MainActor.run {
@@ -398,11 +462,12 @@ final class Recorder: ObservableObject {
         resultTimer?.invalidate()
         guard kind == nil else { return }
         showingResult = false
-        hud?.hide()
     }
 
+    /// Opens the meeting that just finished in the sheet, or in Meetings if it has no notes.
     func viewResult() {
-        if let folder = last?.folder { MeetingsWindow.shared.show(meeting: folder) }
+        guard let last else { return dismissResult() }
+        if last.note != nil { Deck.shared.review(last.folder) } else { MeetingsWindow.shared.show(meeting: last.folder) }
         dismissResult()
     }
 
@@ -421,16 +486,29 @@ final class Recorder: ObservableObject {
     }
 
     /// Puts the bar on screen as if a meeting were recording, for checking the views.
-    func previewRecording(project: String, open: Bool) {
+    func previewResult() {
+        showingResult = true
+        last = Saved(folder: URL(fileURLWithPath: "/dev/null"), kind: .meeting, seconds: 2050, warning: nil, transcript: nil,
+                     note: Projects.folder.appendingPathComponent("Harbour-Health/Meetings/2026-12-02-harbour-health-weekly.md"))
+        Deck.shared.refresh()
+    }
+
+    func previewRecording(project: String, open: Bool, whisper: Bool = false) {
         kind = .meeting
         startedAt = Date().addingTimeInterval(-761)
         elapsed = 761
         projects = Projects.list()
         self.project = project
         brief.visibleWhenSharing = true
-        brief.open = open
-        if hud == nil { hud = RecordingHUD(recorder: self) }
-        hud?.show()
+        companion.previewRemarks(whisper: whisper)
+        for (t, who, text) in [(1998.0, "Call", "The tracking export covers 2025 only, so that is what we can send."),
+                               (2011.0, "You", "And the benchmark compares against the year before?"),
+                               (2019.0, "Call", "It does. We would need to check whether 2024 was ever exported.")] {
+            live.add(start: t, end: t + 6, who: who, text: text)
+        }
+        Deck.shared.recorder = self
+        Deck.shared.model.open = open
+        Deck.shared.refresh()
     }
 
     static func clock(_ t: TimeInterval) -> String {
@@ -442,5 +520,7 @@ final class Recorder: ObservableObject {
 
 extension Notification.Name {
     static let jotterToggleMeeting = Notification.Name("JotterToggleMeeting")
+    /// Right Command was used with another key that Jotter kept from the app in front.
+    static let jotterShortcutUsed = Notification.Name("JotterShortcutUsed")
     static let jotterMeetingsChanged = Notification.Name("JotterMeetingsChanged")
 }

@@ -291,7 +291,16 @@ final class Dictation: ObservableObject {
         }
     }
 
+    private var shortcutWatch: NSObjectProtocol?
+
     private func installMonitors() {
+        if shortcutWatch == nil {
+            // A deck key is kept from every app, these monitors included, so it is reported here:
+            // the hold was a shortcut and nothing is dictated.
+            shortcutWatch = NotificationCenter.default.addObserver(forName: .jotterShortcutUsed, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if self?.pressedAt != nil { self?.spoil() } }
+            }
+        }
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
         let handler: (NSEvent) -> Void = { [weak self] e in
@@ -475,7 +484,7 @@ final class Dictation: ObservableObject {
         lastText = revised.isEmpty ? "(deleted)" : revised
         lastDelay = Date().timeIntervalSince(releasedAt)
         message = nil
-        // Learn only when JJ said the right word in the instruction, and only mishearings of words Jotter
+        // Learn only when the user said the right word in the instruction, and only mishearings of words Jotter
         // itself wrote recently. A broad edit ("more formal") or an edit to typed text teaches nothing.
         let learned = result.misheard.filter { pair in
             instruction.range(of: pair.meant, options: .caseInsensitive) != nil
@@ -651,9 +660,9 @@ final class DictationHUD {
 
 // MARK: - Vocabulary
 
-/// Fixes names Apple's engine mishears, such as "key bus" for KeyBus. The list is a
-/// plain text file JJ can edit: one name per line, then a colon and the misheard forms.
-///   KeyBus: key bus, keybus
+/// Fixes names Apple's engine mishears, such as "open router" for OpenRouter. The list is a
+/// plain text file the user can edit: one name per line, then a colon and the misheard forms.
+///   OpenRouter: open router
 enum Vocabulary {
     static var file: URL { Store.recordings.deletingLastPathComponent().appendingPathComponent("vocabulary.txt") }
 
@@ -661,19 +670,10 @@ enum Vocabulary {
     # Jotter dictation vocabulary. One line per name: the right spelling, a colon,
     # then the misheard forms separated by commas. Matching ignores case and only
     # replaces whole words. Lines starting with # are ignored. Changes apply on the next press.
-    KeyBus: key bus, key buss, keybus, key bass
-    Canon: cannon
-    Supabase: superbase, super base, supa base
-    README: read me
     Jotter: jotter, jotta
-    Indy: indie
+    OpenRouter: open router
+    README: read me
     SwiftUI: swift ui, swift you i
-    Equator: equator
-    Eqtr: eq tr
-    Optimizely: optimisely, optimizely
-    IDEalize: ideal eyes, ideal ice, idealise, idealize, ide alize
-    Obsidian: obsidian
-    Meeting Desk: meeting desk
     """
 
     /// Rules in the order they apply: longer misheard forms first, so "key bus" wins over "bus".
@@ -938,7 +938,7 @@ enum Cleanup {
             "model": model, "max_tokens": 1024, "temperature": 0,
             // GLM-5.3 can't switch reasoning off; minimal keeps it under a second.
             "reasoning": ["effort": "minimal"],
-            // Only providers that neither store nor train on what JJ dictates.
+            // Only providers that neither store nor train on what the user dictates.
             "provider": ["data_collection": "deny"],
             "messages": [["role": "system", "content": system], ["role": "user", "content": user]],
         ])

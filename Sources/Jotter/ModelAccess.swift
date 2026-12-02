@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// How Jotter reaches the models that write notes and tidy dictation. A person's own
-/// OpenRouter key comes first, so anyone at Equator can use Jotter today; KeyBus is the
+/// OpenRouter key comes first, so anyone can use Jotter with their own account; KeyBus is the
 /// fallback where a KeyBus key exists. Every request asks OpenRouter to use only providers
 /// that neither store nor train on what is sent, whichever route carries it.
 enum ModelAccess {
