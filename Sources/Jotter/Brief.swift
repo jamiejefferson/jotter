@@ -321,7 +321,7 @@ final class BriefModel: ObservableObject {
     @Published private(set) var hasNotes = false
     @Published private(set) var briefing: Briefing?
     @Published private(set) var writingBriefing = false
-    /// Questions JJ added during this call. They go into this meeting's note if still open.
+    /// Questions the user added during this call. They go into this meeting's note if still open.
     private var added: [BriefItem] = []
     private var addedCount = 0
     /// Off by default: the open brief is left out of anything shared from this screen.

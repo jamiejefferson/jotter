@@ -717,7 +717,7 @@ struct BriefRow: View {
 /// Notes drawn from a notes dictionary: the gist, the summary, decisions, actions and questions.
 struct NotesBody: View {
     let notes: [String: Any]
-    /// Adds or removes an action from JJ's tasks. Nil where that is not offered.
+    /// Adds or removes an action from the user's tasks. Nil where that is not offered.
     var setTask: ((_ headline: String, _ text: String, _ on: Bool) -> Void)?
 
     var body: some View {
@@ -986,7 +986,7 @@ struct JotterSide: View {
         .onAppear { jot.seen() }
     }
 
-    /// Only the newest remark still waiting for JJ gets a box with its buttons showing.
+    /// Only the newest remark still waiting for the user gets a box with its buttons showing.
     private var boxed: String? { jot.remarks.first { $0.fresh && $0.kind != .youAsked && $0.kind != .lookedUp }?.id }
 
     private func send() {

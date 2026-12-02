@@ -107,18 +107,18 @@ struct Remark: Identifiable, Codable, Equatable {
     /// Seconds into the meeting that prompted it.
     var at: Double = 0
     var sources: [Model.Source] = []
-    /// True until JJ has acted on it or opened it.
+    /// True until the user has acted on it or opened it.
     var fresh = true
     /// True while the answer is still being written.
     var pending = false
 }
 
-/// Jotter's side of a meeting: what it noticed, what it looked up, and the conversation JJ
+/// Jotter's side of a meeting: what it noticed, what it looked up, and the conversation the user
 /// has with the meeting. It reads the live transcript during a call and the saved one after.
 @MainActor
 final class Companion: ObservableObject {
     @Published private(set) var remarks: [Remark] = []
-    /// Remarks added since JJ last looked.
+    /// Remarks added since the user last looked.
     @Published private(set) var unread = 0
     /// The newest remark, shown under the strip for a few seconds.
     @Published private(set) var whisper: Remark?
@@ -314,7 +314,7 @@ final class Companion: ObservableObject {
         }
     }
 
-    // MARK: JJ's side
+    // MARK: the user's side
 
     func seen() {
         unread = 0
@@ -391,7 +391,7 @@ final class Companion: ObservableObject {
     }
 
     /// True when a typed question asks for a web search in so many words. Automatic look-ups
-    /// have their own switch; a look-up JJ asks for always runs.
+    /// have their own switch; a look-up the user asks for always runs.
     nonisolated static func asksForWeb(_ question: String) -> Bool {
         question.range(of: #"\b(look(ing)?\s+(it|this|that|them|\w+\s+)?up|look\s+up|search|google|on the web|online|on the internet|find out)\b"#,
                        options: [.regularExpression, .caseInsensitive]) != nil

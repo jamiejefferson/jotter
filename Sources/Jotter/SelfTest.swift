@@ -95,7 +95,7 @@ enum SelfTest {
                 }
                 while done.wait(timeout: .now()) == .timedOut { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
             case "--selftest-doubletap":
-                // open -n Jotter.app --args --selftest-doubletap: taps the dictation key twice, as JJ would.
+                // open -n Jotter.app --args --selftest-doubletap: taps the dictation key twice, as the user would.
                 let src = CGEventSource(stateID: .hidSystemState)
                 for _ in 0..<2 {
                     for down in [true, false] {

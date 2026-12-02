@@ -54,7 +54,7 @@ final class Agenda {
     }
 }
 
-/// The meetings JJ has said no to. A refused series or kind of call raises no question
+/// The meetings the user has said no to. A refused series or kind of call raises no question
 /// until "Ask again" in Settings.
 enum Refusals {
     private static let d = UserDefaults.standard
@@ -86,7 +86,7 @@ enum Refusals {
 
     static func askAgain(series title: String) { series.removeAll { key($0) == key(title) } }
 
-    /// True when JJ has already said no to this kind of meeting.
+    /// True when the user has already said no to this kind of meeting.
     static func blocks(event: WorkCalendar.Event?) -> Bool {
         if today { return true }
         if let event { return series.contains { key($0) == key(event.title) } }

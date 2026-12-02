@@ -3,5 +3,5 @@
 dist.nosync/
 .DS_Store
 .swiftpm/
-# Private evaluation scripts: they read JJ's meetings and vault.
+# Private evaluation scripts: they read the user's meetings and vault.
 tools/

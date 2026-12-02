@@ -159,7 +159,7 @@ final class ProfileModel: ObservableObject {
     }
 }
 
-/// Sends feedback to Supabase, where JJ reads and triages it.
+/// Sends feedback to Supabase, where the user reads and triages it.
 @MainActor
 final class FeedbackModel: ObservableObject {
     @Published var text = ""

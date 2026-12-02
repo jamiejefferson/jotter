@@ -40,7 +40,7 @@ enum MeetingNotes {
         let data = try JSONSerialization.data(withJSONObject: notes, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: folder.appendingPathComponent("notes.json"))
 
-        // JJ's own choice wins; then the model's, if it is sure and the project exists.
+        // The user's own choice wins; then the model's, if it is sure and the project exists.
         var project = chosen
         if project.isEmpty, let p = notes["project"] as? String, !p.isEmpty,
            (notes["confidence"] as? Double ?? 0) >= confidenceToFile, Projects.list().contains(p) {
@@ -314,7 +314,7 @@ enum MeetingNotes {
         let name = "\(day.string(from: started))-\(Store.slug(title))"
         let dir = folder(for: project)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        // Keep JJ's own notes if the note is being written again.
+        // Keep the user's own notes if the note is being written again.
         let old = (info["note"] as? String).map { URL(fileURLWithPath: $0) }
         let oldText = old.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
         let mine = oldText.flatMap(myNotes) ?? ""
@@ -333,7 +333,7 @@ enum MeetingNotes {
         return note
     }
 
-    /// Adds an action to JJ's tasks, or takes it out: the action's line in the note becomes a
+    /// Adds an action to the user's tasks, or takes it out: the action's line in the note becomes a
     /// tick box or a plain bullet. A line already ticked off is left alone.
     static func setTask(recording: URL, headline: String, text: String, _ on: Bool) {
         let notesURL = recording.appendingPathComponent("notes.json")
@@ -415,7 +415,7 @@ enum MeetingNotes {
                 }
                 if let due = a["due"] as? String, !due.isEmpty { bits.append("due \(due)\((a["time"] as? String).map { $0.isEmpty ? "" : " \($0)" } ?? "")") }
                 if a["stated"] as? Bool == false { bits.append("suggested") }
-                // Only an action JJ chose is a tick box. Task lists that read the vault pick up
+                // Only an action the user chose is a tick box. Task lists that read the vault pick up
                 // every unticked box, so the rest are plain bullets.
                 let box = a["task"] as? Bool == true ? "- [ ] " : "- "
                 return "\(box)**\(a["headline"] as? String ?? "")**: \(a["text"] as? String ?? "") (\(bits.joined(separator: ", ")))"
@@ -430,7 +430,7 @@ enum MeetingNotes {
             let loose = actions.filter { a in !goals.contains { $0["key"] as? String == a["goalKey"] as? String } }
             if !loose.isEmpty { md += ["### Other actions"] + loose.map(line) + [""] }
         }
-        // Questions JJ added during the call and left open sit with the ones the notes found.
+        // Questions the user added during the call and left open sit with the ones the notes found.
         var questions = (notes["openQuestions"] as? [String]) ?? []
         for q in (info["questions"] as? [String]) ?? [] where !questions.contains(q) { questions.append(q) }
         if !questions.isEmpty { md += ["## Open questions"] + questions.map { "- \($0)" } + [""] }

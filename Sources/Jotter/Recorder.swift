@@ -100,7 +100,7 @@ final class Recorder: ObservableObject {
     let brief = BriefModel()
     /// The words of the call while it runs.
     let live = LiveTranscript()
-    /// Jotter's side of the meeting: what it noticed and the questions JJ asked it.
+    /// Jotter's side of the meeting: what it noticed and the questions the user asked it.
     let companion = Companion()
     /// The calendar invite this recording was matched to when it started, if any.
     @Published private(set) var invite: WorkCalendar.Event?
