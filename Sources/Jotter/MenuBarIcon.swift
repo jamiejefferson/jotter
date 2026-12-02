@@ -14,7 +14,8 @@ enum MenuBarIcon {
     @MainActor static func watch() {
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: nil, queue: .main) { note in
             guard let window = note.object as? NSWindow, window.className.contains("StatusBar") else { return }
-            Task { @MainActor in report() }
+            // The icon settles a moment after launch, so the first line waits for that.
+            Task { @MainActor in if wasHidden != nil { report() } }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Task { @MainActor in report(always: true) } }
     }
