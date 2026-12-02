@@ -291,6 +291,25 @@ struct MeetingsView: View {
                 if item.project == MeetingNotes.needsFiling, let suggested {
                     Text("Suggested project: \(suggested)").font(Theme.meta).foregroundStyle(Theme.muted)
                 }
+                if item.hasNotes || item.hasTranscript {
+                    HStack(spacing: 8) {
+                        let n = m.notes(item)
+                        if item.hasNotes {
+                            Button("Copy notes") { Clipboard.copy(MeetingNotes.plain(n)) }.buttonStyle(PillButtonStyle(small: true)).fixedSize()
+                            Button("Copy actions") { Clipboard.copy(MeetingNotes.actionsText(n)) }.buttonStyle(PillButtonStyle(small: true)).fixedSize()
+                        }
+                        if item.hasTranscript {
+                            Button("Copy transcript") { Clipboard.copy(m.transcript(item).joined(separator: "\n\n").replacingOccurrences(of: "**", with: "")) }
+                                .buttonStyle(PillButtonStyle(small: true)).fixedSize()
+                        }
+                        if item.hasNotes { ShareLink(item: MeetingNotes.plain(n)) { Text("Share") }.buttonStyle(PillButtonStyle(small: true)).fixedSize() }
+                        Spacer()
+                        if item.hasTranscript {
+                            Button("Ask about this meeting") { Deck.shared.review(item.id) }.buttonStyle(PillButtonStyle(small: true)).fixedSize()
+                                .help("Opens the meeting in Jotter's sheet, where answers come from the transcript and are added to the note")
+                        }
+                    }
+                }
             }
             .padding(16)
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.zone))

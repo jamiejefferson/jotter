@@ -291,7 +291,16 @@ final class Dictation: ObservableObject {
         }
     }
 
+    private var shortcutWatch: NSObjectProtocol?
+
     private func installMonitors() {
+        if shortcutWatch == nil {
+            // A deck key is kept from every app, these monitors included, so it is reported here:
+            // the hold was a shortcut and nothing is dictated.
+            shortcutWatch = NotificationCenter.default.addObserver(forName: .jotterShortcutUsed, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if self?.pressedAt != nil { self?.spoil() } }
+            }
+        }
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
         let handler: (NSEvent) -> Void = { [weak self] e in

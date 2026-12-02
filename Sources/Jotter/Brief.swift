@@ -162,20 +162,34 @@ enum Brief {
         return new
     }
 
-    /// When a note is written again, items ticked in the old copy stay ticked in the new one.
+    static let droppedMark = " (dropped)"
+
+    /// Marks a question dropped in its note, so it never comes back in a later call.
+    static func setDropped(_ item: BriefItem) -> Bool {
+        guard let text = try? String(contentsOf: item.note, encoding: .utf8) else { return false }
+        var lines = text.components(separatedBy: "\n")
+        guard let i = lines.firstIndex(of: item.line) else { return false }
+        lines[i] = "- [x] \(checkbox(item.line).text)\(droppedMark)"
+        return (try? lines.joined(separator: "\n").write(to: item.note, atomically: true, encoding: .utf8)) != nil
+    }
+
+    /// When a note is written again, items ticked or dropped in the old copy stay that way.
     static func carryTicks(from old: String, into new: String) -> String {
         func key(_ line: String) -> String {
-            let (_, text) = checkbox(line)
+            var (_, text) = checkbox(line)
+            if text.hasSuffix(droppedMark) { text = String(text.dropLast(droppedMark.count)) }
             return action(text).text.lowercased()
         }
-        let ticked = Set(old.components(separatedBy: "\n").filter { $0.hasPrefix("- [x] ") || $0.hasPrefix("- [X] ") }.map(key))
+        let done = old.components(separatedBy: "\n").filter { $0.hasPrefix("- [x] ") || $0.hasPrefix("- [X] ") }
+        let ticked = Set(done.map(key))
+        let dropped = Set(done.filter { $0.hasSuffix(droppedMark) }.map(key))
         guard !ticked.isEmpty else { return new }
         var section = ""
         return new.components(separatedBy: "\n").map { line -> String in
             if line.hasPrefix("## ") { section = line; return line }
             guard line.hasPrefix("- "), section == "## Open questions" || section == "## Goals and actions",
                   ticked.contains(key(line)) else { return line }
-            return "- [x] \(checkbox(line).text)"
+            return "- [x] \(checkbox(line).text)\(dropped.contains(key(line)) ? droppedMark : "")"
         }.joined(separator: "\n")
     }
 
@@ -307,9 +321,9 @@ final class BriefModel: ObservableObject {
     @Published private(set) var hasNotes = false
     @Published private(set) var briefing: Briefing?
     @Published private(set) var writingBriefing = false
-    /// True while the bar is opened out into the brief.
-    @Published var open = false
-    @Published var briefingFolded = false
+    /// Questions JJ added during this call. They go into this meeting's note if still open.
+    private var added: [BriefItem] = []
+    private var addedCount = 0
     /// Off by default: the open brief is left out of anything shared from this screen.
     @Published var visibleWhenSharing = UserDefaults.standard.bool(forKey: "briefVisibleWhenSharing") {
         didSet { if !preview { UserDefaults.standard.set(visibleWhenSharing, forKey: "briefVisibleWhenSharing") } }
@@ -325,14 +339,13 @@ final class BriefModel: ObservableObject {
         let id = loadID
         self.project = project
         let loaded = Brief.load(project: project)
-        questions = loaded.questions
+        questions = added + loaded.questions
         actions = loaded.actions
         lastMet = loaded.lastMet
         hasNotes = !loaded.notes.isEmpty
         briefing = nil
         writingBriefing = false
-        if project.isEmpty { open = false; return }
-        guard hasNotes else { return }
+        guard !project.isEmpty, hasNotes else { return }
         let key = Brief.briefingKey(loaded, invite: inviteTitle)
         if let cached = Brief.cachedBriefing(project: project, key: key) { briefing = cached; return }
         writingBriefing = true
@@ -344,13 +357,38 @@ final class BriefModel: ObservableObject {
         }
     }
 
-    func clear() {
+    /// A new meeting starts with no questions of its own.
+    func reset() {
+        added = []
         load(project: "")
-        open = false
+    }
+
+    /// The questions added in this call that are still open, for the meeting's note.
+    var openAdded: [String] { questions.filter { $0.id.hasPrefix("added-") && !$0.done }.map(\.text) }
+
+    func add(question raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !questions.contains(where: { $0.text == text }) else { return }
+        addedCount += 1
+        let item = BriefItem(id: "added-\(addedCount)", kind: .question, text: text, owner: "", due: "", overdue: false,
+                             note: URL(fileURLWithPath: "/dev/null"), line: "- \(text)", done: false)
+        added.insert(item, at: 0)
+        questions.insert(item, at: 0)
+    }
+
+    /// Takes a question off the list for good. One from an earlier note is marked dropped there.
+    func drop(_ item: BriefItem) {
+        if item.id.hasPrefix("added-") { added.removeAll { $0.id == item.id } }
+        else if !preview, !Brief.setDropped(item) { return }
+        questions.removeAll { $0.id == item.id }
     }
 
     /// Ticks an item here and in its note, so it does not come back in a later call.
     func toggle(_ item: BriefItem) {
+        if item.id.hasPrefix("added-") {
+            if let i = questions.firstIndex(where: { $0.id == item.id }) { questions[i].done.toggle() }
+            return
+        }
         guard let new = Brief.setDone(item, !item.done) else { return }
         func apply(_ list: inout [BriefItem]) {
             if let i = list.firstIndex(where: { $0.id == item.id }) { list[i].line = new; list[i].done.toggle() }

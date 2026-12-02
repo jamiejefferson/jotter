@@ -54,6 +54,57 @@ enum MeetingNotes {
         return note
     }
 
+    /// Notes from any transcript text, without filing anything. Used part-way through a call.
+    static func write(transcript: String, started: Date, chosenProject: String, invite: [String: Any]?) async throws -> [String: Any] {
+        try await call(buildPrompt(transcript: transcript, started: started, chosenProject: chosenProject, invite: invite))
+    }
+
+    /// Writes a filed note again where it is, after something that belongs in it has changed.
+    static func rewrite(recording: URL) {
+        var info = readInfo(recording)
+        guard let path = info["note"] as? String, FileManager.default.fileExists(atPath: path),
+              let d = try? Data(contentsOf: recording.appendingPathComponent("notes.json")),
+              let notes = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+        let url = URL(fileURLWithPath: path)
+        let project = url.path.hasPrefix(folder(for: needsFiling).path) ? needsFiling
+            : url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+        if let note = try? file(folder: recording, notes: notes, project: project, info: info) {
+            info["note"] = note.path
+            writeInfo(recording, info)
+        }
+    }
+
+    /// The notes as plain text, for pasting somewhere else.
+    static func plain(_ notes: [String: Any]) -> String {
+        var out: [String] = []
+        let s = { (k: String) in notes[k] as? String ?? "" }
+        if !s("title").isEmpty { out += [s("title"), ""] }
+        if !s("gist").isEmpty { out += [s("gist"), ""] }
+        if !s("summary").isEmpty { out += [s("summary"), ""] }
+        let decisions = (notes["decisions"] as? [String]) ?? []
+        if !decisions.isEmpty { out += ["Decisions"] + decisions.map { "- \($0)" } + [""] }
+        let actions = actionsText(notes)
+        if !actions.isEmpty { out += ["Actions", actions, ""] }
+        let questions = (notes["openQuestions"] as? [String]) ?? []
+        if !questions.isEmpty { out += ["Open questions"] + questions.map { "- \($0)" } + [""] }
+        return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// One line per action: what, who and when.
+    static func actionsText(_ notes: [String: Any]) -> String {
+        ((notes["actions"] as? [[String: Any]]) ?? []).map { a -> String in
+            var who = ""
+            switch a["attribution"] as? String {
+            case "me": who = Profile.shortName
+            case "other": who = a["owner"] as? String ?? ""
+            default: break
+            }
+            let due = (a["due"] as? String).flatMap { $0.isEmpty ? nil : "due \($0)" }
+            let bits = [who.isEmpty ? nil : who, due, a["stated"] as? Bool == false ? "suggested" : nil].compactMap { $0 }
+            return "- \(a["headline"] as? String ?? ""): \(a["text"] as? String ?? "")" + (bits.isEmpty ? "" : " (\(bits.joined(separator: ", ")))")
+        }.joined(separator: "\n")
+    }
+
     static func readInfo(_ folder: URL) -> [String: Any] {
         (try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("info.json")))) as? [String: Any] ?? [:]
     }
@@ -133,15 +184,22 @@ enum MeetingNotes {
     private static func inviteText(_ invite: [String: Any]?) -> String {
         guard let invite, let title = invite["title"] as? String else { return "No matching calendar invite." }
         let names = (invite["invitees"] as? [String]) ?? []
-        let about = (invite["description"] as? String ?? "").components(separatedBy: "\n")
-            .filter { l in
-                // Keep what the meeting is about; drop Teams join details, passcodes and dividers.
-                let t = l.trimmingCharacters(in: .whitespaces)
-                return !t.isEmpty && !t.contains("http") && !t.hasPrefix("__") && !t.lowercased().contains("teams")
-                    && !["passcode", "meeting id", "join", "need help", "for organizers", "dial"].contains { t.lowercased().hasPrefix($0) }
-            }.prefix(6).joined(separator: " / ")
+        let about = inviteAbout(invite["description"] as? String ?? "")
         return "Calendar invite: \"\(title)\"" + (names.isEmpty ? "" : ", invited: \(names.joined(separator: ", "))")
             + (about.isEmpty ? "" : "\nInvite description: \(about.prefix(600))")
+    }
+
+    /// What an invite's description says the meeting is about: Teams join details, passcodes,
+    /// address lines and dividers are left out.
+    static func inviteAbout(_ description: String) -> String {
+        description.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n")
+            .filter { l in
+                let t = l.trimmingCharacters(in: .whitespaces)
+                let low = t.lowercased()
+                return !t.isEmpty && !t.contains("http") && !t.hasPrefix("__") && !low.contains("teams")
+                    && !["passcode", "meeting id", "join", "need help", "for organizers", "dial", "from:", "to:", "cc:",
+                         "required attendees:", "optional attendees:", "organizer:", "sent:", "subject:", "when:", "where:"].contains { low.hasPrefix($0) }
+            }.prefix(6).joined(separator: " / ")
     }
 
     // MARK: New projects
@@ -372,8 +430,15 @@ enum MeetingNotes {
             let loose = actions.filter { a in !goals.contains { $0["key"] as? String == a["goalKey"] as? String } }
             if !loose.isEmpty { md += ["### Other actions"] + loose.map(line) + [""] }
         }
-        let questions = (notes["openQuestions"] as? [String]) ?? []
+        // Questions JJ added during the call and left open sit with the ones the notes found.
+        var questions = (notes["openQuestions"] as? [String]) ?? []
+        for q in (info["questions"] as? [String]) ?? [] where !questions.contains(q) { questions.append(q) }
         if !questions.isEmpty { md += ["## Open questions"] + questions.map { "- \($0)" } + [""] }
+        let asked = Companion.saved(in: recording).filter { $0.kind == .youAsked && !$0.more.isEmpty }.reversed()
+        if !asked.isEmpty {
+            md.append("## Asked in the meeting")
+            for a in asked { md += ["**\(a.line)** (asked at \(Transcribe.clock(a.at)))", "", a.more, ""] }
+        }
         md += ["## My notes", mine, ""]
         return md.joined(separator: "\n")
     }

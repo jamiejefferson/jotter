@@ -22,6 +22,13 @@ final class TrackWriter: @unchecked Sendable {
     private var resampler: AVAudioConverter?
     private(set) var rateChanges = 0
     private var silenced = false
+    private var listener: ((AVAudioPCMBuffer) -> Void)?
+
+    /// Gets each mono buffer as it is captured, for the live transcript.
+    var tap: ((AVAudioPCMBuffer) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return listener }
+        set { lock.lock(); listener = newValue; lock.unlock() }
+    }
 
     /// While paused the track keeps running but records silence, so both tracks stay
     /// in step with the meeting clock and nothing said in the pause is kept.
@@ -89,7 +96,9 @@ final class TrackWriter: @unchecked Sendable {
         peakSinceRead = max(peakSinceRead, peak)
         if peak > 0.002 { everHeard = true }
         if firstSampleAt == nil { firstSampleAt = Date() }
+        let listener = self.listener
         lock.unlock()
+        listener?(out)
 
         queue.async { [weak self] in
             guard let self, let file = self.file else { return }
