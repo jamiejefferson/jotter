@@ -58,8 +58,8 @@ struct SettingsView: View {
                         }
                     }
                     hint("Jotter reads the call so far and adds up to three questions, ideas or loose ends. Each read sends the transcript so far to the notes model and cost about 1p in testing.")
-                    Toggle("Look things up on the web", isOn: $p.lookUp).toggleStyle(.checkbox).font(Theme.secondary)
-                    hint("When someone states a fact worth checking or asks for information, Jotter searches for it and adds one line with its sources. The search query leaves the providers that keep nothing, so it is written without names of people, clients or projects.")
+                    Toggle("Look things up without being asked", isOn: $p.lookUp).toggleStyle(.checkbox).font(Theme.secondary)
+                    hint("When someone states a fact worth checking or asks for information, Jotter searches for it and adds one line with its sources. The search query leaves the providers that keep nothing, so it is written without names of people, clients or projects. Off or on, Jotter searches when you ask it to in the ask field, for example \u{201C}look up the NHS waiting list target\u{201D}.")
                     Toggle("Right ⌘ keys", isOn: $p.keys).toggleStyle(.checkbox).font(Theme.secondary)
                     hint("While Jotter is on screen, hold right ⌘ and press 1 to 4 for a view, J to ask, N for notes so far, B to fold, P to pause, full stop to stop, or R to record when Jotter asks. The app in front does not get those keys.")
                     Toggle("Show the open sheet when sharing your screen", isOn: Binding(get: { r.brief.visibleWhenSharing }, set: { r.brief.visibleWhenSharing = $0; p.objectWillChange.send() })).toggleStyle(.checkbox).font(Theme.secondary)

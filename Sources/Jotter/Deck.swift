@@ -980,7 +980,7 @@ struct JotterSide: View {
             .background(Capsule().fill(Theme.subtleFill))
             .overlay(Capsule().strokeBorder(typing ? Theme.outline : Theme.subtleLine))
             .padding(.horizontal, 18).padding(.bottom, 16)
-            .help("Answers come from the transcript and are added to the meeting note (right ⌘ J)")
+            .help("Answers come from the transcript and are added to the meeting note. Start with \u{201C}look up\u{201D} to search the web. (right ⌘ J)")
         }
         .onChange(of: m.askFocus) { _ in typing = true }
         .onAppear { jot.seen() }
