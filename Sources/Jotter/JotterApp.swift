@@ -71,6 +71,7 @@ enum Entry {
             DistributedNotificationCenter.default().postNotificationName(MeetingsWindow.showRequest, object: nil, deliverImmediately: true)
             return
         }
+        MenuBarIcon.claimPlace()
         JotterApp.main()
     }
 }
@@ -88,6 +89,7 @@ struct JotterApp: App {
         Notifier.shared.install()
         Updater.shared.start()
         CallWatcher.shared.start()
+        MenuBarIcon.watch()
         for (name, open) in [("com.eqtr.jotter.showSettings", { @MainActor in JotterApp.showSettings() }),
                              ("com.eqtr.jotter.showFeedback", { @MainActor in SettingsWindow.feedback.show(FeedbackView()) }),
                              ("com.eqtr.jotter.checkUpdate", { @MainActor in Updater.shared.checkNow() }),
