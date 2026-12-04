@@ -87,7 +87,9 @@ final class CommandKeys: @unchecked Sendable {
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         lock.lock(); let s = state; let p = port; lock.unlock()
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let p { CGEvent.tapEnable(tap: p, enable: s.on && s.any) }
+            // Switching the tap off sends this event too. Answering it with another "off"
+            // sends it again, without end, so only a tap that should listen is switched back on.
+            if let p, s.on, s.any { CGEvent.tapEnable(tap: p, enable: true) }
             return true
         }
         let flags = event.flags.rawValue
