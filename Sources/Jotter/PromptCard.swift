@@ -259,40 +259,53 @@ final class PromptCard: ObservableObject {
     }
 }
 
-/// Six dots that move the surface when dragged.
-struct DragGrip: View {
+/// Close, minimise and expand, where a Mac window keeps them. A control with nothing to do is dimmed.
+struct WindowControls: View {
+    var close: (() -> Void)?
+    var closeHelp = "Close"
+    var minimise: (() -> Void)?
+    var expand: (() -> Void)?
+
     var body: some View {
-        VStack(spacing: 3) {
-            ForEach(0..<3, id: \.self) { _ in
-                HStack(spacing: 3) {
-                    Circle().frame(width: 2.5, height: 2.5)
-                    Circle().frame(width: 2.5, height: 2.5)
-                }
-            }
+        HStack(spacing: 6) {
+            WindowControl(symbol: "xmark", help: close == nil ? "Stop the recording to close" : closeHelp, action: close)
+            WindowControl(symbol: "minus", help: "Minimise to the strip", action: minimise)
+            WindowControl(symbol: "arrow.up.left.and.arrow.down.right", help: "Expand", action: expand)
         }
-        .foregroundStyle(Theme.outline)
-        .frame(width: 10, height: 16)
-        // The drag area reaches past the dots, so the grip is easy to catch.
-        .overlay(WindowDrag().padding(.horizontal, -7).padding(.vertical, -6))
     }
 }
 
-/// Moves its window when dragged. The deck is never the active window, so the first click
-/// has to start the drag.
-private struct WindowDrag: NSViewRepresentable {
+private struct WindowControl: View {
+    let symbol: String
+    let help: String
+    let action: (() -> Void)?
+    @State private var over = false
+
+    var body: some View {
+        Button { action?() } label: {
+            Image(systemName: symbol).font(.system(size: 8, weight: .heavy))
+                .foregroundStyle(action == nil ? Theme.outline : over ? Theme.inverse : Theme.ink)
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(action == nil ? Theme.subtleFill : over ? Theme.ink : Theme.subtleOn))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+        .onHover { over = $0 }
+        .help(help)
+    }
+}
+
+/// Moves its window when dragged, as a title bar does. The deck is never the active window,
+/// so the first click has to start the drag.
+struct WindowDrag: NSViewRepresentable {
     final class Area: NSView {
         override var mouseDownCanMoveWindow: Bool { false }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
-        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
     }
 
-    func makeNSView(context: Context) -> Area {
-        let v = Area()
-        v.toolTip = "Drag to move"
-        return v
-    }
-
+    func makeNSView(context: Context) -> Area { Area() }
     func updateNSView(_ v: Area, context: Context) {}
 }
 

@@ -283,34 +283,29 @@ struct DeckView: View {
 
     @ViewBuilder private var top: some View {
         HStack(spacing: 10) {
-            DragGrip()
+            controls
+            divider.allowsHitTesting(false)
             switch mode {
             case .asking:
-                Circle().strokeBorder(Theme.muted, lineWidth: 1.5).frame(width: 8, height: 8)
-                Text("Jot notes for this meeting?").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink)
+                Text("Jot notes for this meeting?").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink).fixedSize().allowsHitTesting(false)
                 Spacer(minLength: 8)
-                Button { c.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
-                    .buttonStyle(IconPill()).help("Not this time")
             case .waiting:
-                Circle().strokeBorder(Theme.muted, lineWidth: 1.5).frame(width: 8, height: 8)
-                Text("starts \(c.event.map { PromptCard.time($0.start) } ?? "")").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink)
-                divider
+                Text("starts \(c.event.map { PromptCard.time($0.start) } ?? "")").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink).fixedSize().allowsHitTesting(false)
+                divider.allowsHitTesting(false)
                 ProjectButton(project: c.project, urge: true) { c.chooseProject() }
                 Button("Record now") { c.recordNow() }.buttonStyle(PillButtonStyle(primary: true, small: true))
-                Button { c.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
-                    .buttonStyle(IconPill()).help("Don't record this meeting")
             case .note:
-                RecordingState()
+                RecordingState().allowsHitTesting(false)
                 Spacer(minLength: 4)
                 Controls()
             case .meeting:
-                RecordingState()
-                divider
+                RecordingState().allowsHitTesting(false)
+                divider.allowsHitTesting(false)
                 words
                 if sheet {
                     Spacer(minLength: 8)
-                    Text(r.meetingTitle).font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
-                    divider
+                    Text(r.meetingTitle).font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1).allowsHitTesting(false)
+                    divider.allowsHitTesting(false)
                 } else if r.project.isEmpty {
                     ProjectButton(project: "", urge: true) { r.chooseProject() }
                 }
@@ -318,19 +313,36 @@ struct DeckView: View {
             case .result:
                 result
             case .review:
-                Text(m.reviewTitle).font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink).lineLimit(1).frame(maxWidth: 260, alignment: .leading)
-                divider
+                Text(m.reviewTitle).font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink).lineLimit(1).frame(maxWidth: 260, alignment: .leading).allowsHitTesting(false)
+                divider.allowsHitTesting(false)
                 words
                 Spacer(minLength: 8)
-                Button { Deck.shared.closeReview() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
-                    .buttonStyle(IconPill()).help("Close")
             case .none:
                 EmptyView()
             }
         }
-        .padding(.leading, 16).padding(.trailing, 8)
+        .padding(.leading, 12).padding(.trailing, 8)
         .frame(height: 44)
+        // The strip is the window's title bar: drag it anywhere that is not a button.
+        .background(WindowDrag())
         .onHover { m.hoveringStrip = $0 }
+    }
+
+    /// Close, minimise and expand. Close is dimmed while recording, so a recording only ends with Stop.
+    private var controls: some View {
+        let canOpen = mode == .meeting || mode == .review
+        var close: (() -> Void)?
+        var help = "Close"
+        switch mode {
+        case .asking: close = { c.close() }; help = "Not this time"
+        case .waiting: close = { c.close() }; help = "Don't record this meeting"
+        case .result: close = { r.dismissResult() }
+        case .review: close = { Deck.shared.closeReview() }
+        case .note, .meeting, .none: break
+        }
+        return WindowControls(close: close, closeHelp: help,
+                              minimise: sheet ? { m.fold() } : nil,
+                              expand: canOpen && !sheet ? { m.peeking = false; m.open = true; jot.seen() } : nil)
     }
 
     /// The views, written on the strip. Click one to open the sheet on it; click it again to fold.
@@ -386,23 +398,21 @@ struct DeckView: View {
     /// After a meeting stops: progress, then where the notes went with what to do next.
     @ViewBuilder private var result: some View {
         if r.saving || r.transcribing || r.writingNotes {
-            ProgressView().controlSize(.small).scaleEffect(0.8).frame(width: 16, height: 16)
+            ProgressView().controlSize(.small).scaleEffect(0.8).frame(width: 16, height: 16).allowsHitTesting(false)
             Text(r.saving ? "Saving…" : r.transcribing ? "Transcribing…" : "Writing notes…")
-                .font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink)
+                .font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink).allowsHitTesting(false)
         } else if let last = r.last, let note = last.note {
-            Dot(color: Theme.accent)
-            Text("Notes ready").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink)
-            Text(Self.filed(note)).font(Theme.font(13)).foregroundStyle(Theme.muted).lineLimit(1)
+            Dot(color: Theme.accent).allowsHitTesting(false)
+            Text("Notes ready").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink).allowsHitTesting(false)
+            Text(Self.filed(note)).font(Theme.font(13)).foregroundStyle(Theme.muted).lineLimit(1).allowsHitTesting(false)
             Button("Open") { r.viewResult() }.buttonStyle(PillButtonStyle(primary: true, small: true))
             Button("Copy notes") { Clipboard.copy(MeetingNotes.plain(Self.notes(last.folder))) }.buttonStyle(PillButtonStyle(small: true))
             ShareLink(item: MeetingNotes.actionsText(Self.notes(last.folder))) { Text("Share actions") }.buttonStyle(PillButtonStyle(small: true)).fixedSize()
         } else {
             Text(r.last?.warning ?? "Saved, with no notes.").font(Theme.font(13)).foregroundStyle(Theme.body)
-                .lineLimit(1).frame(maxWidth: 320, alignment: .leading)
+                .lineLimit(1).frame(maxWidth: 320, alignment: .leading).allowsHitTesting(false)
             Button("Open") { r.viewResult() }.buttonStyle(PillButtonStyle(small: true))
         }
-        Button { r.dismissResult() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
-            .buttonStyle(IconPill()).help("Close")
     }
 
     static func notes(_ folder: URL) -> [String: Any] {
