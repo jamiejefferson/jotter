@@ -23,7 +23,7 @@ Jotter appears as an icon in the menu bar. It checks for new versions every few 
 ## Use
 
 - **Dictate:** hold right ⌘, speak, let go. The words are pasted where you were typing. Hold Shift too to say a correction, such as "change Thursday to Friday" or "scratch that".
-- **Meeting:** double-tap right ⌘ to start and stop (or ⌃⌥⌘J). One small floating strip shows the time, the views, Pause and Stop. Drag it anywhere by its grip and it stays there.
+- **Meeting:** double-tap right ⌘ to start and stop (or ⌃⌥⌘J). One small floating strip shows the time, the views, Pause and Stop. Drag it anywhere, as you would a window, and it stays there. The three controls on its left close it, minimise it to the strip and expand it.
 - **Views during a call:** the strip reads Brief, Notes, Transcript and Jotter. Click a word to open that view under the strip and click it again to fold it. Resting the pointer on a word shows the view until the pointer leaves.
   - **Brief:** a short briefing for today, then the open questions and the actions to chase from the project's earlier notes. Tick one off and it is ticked in the note it came from. Add a question for this call, or delete one so it does not come back.
   - **Notes:** "Write notes so far" writes notes from everything said up to now while the recording carries on.

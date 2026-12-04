@@ -75,6 +75,7 @@ struct PillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(small ? Theme.font(12) : Theme.font(13, .medium))
+            .lineLimit(1).fixedSize()
             .padding(.horizontal, small ? 12 : 16).padding(.vertical, small ? 4 : 7)
             .foregroundStyle(!enabled ? Theme.muted : primary ? Theme.onAccent : Theme.ink)
             .background(Capsule().fill(primary && enabled ? Theme.accent : enabled ? Theme.subtleFill : Color.clear))
