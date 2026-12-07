@@ -32,6 +32,8 @@ final class DeckModel: ObservableObject {
     @Published private(set) var reviewNotes: [String: Any] = [:]
     @Published private(set) var reviewTitle = ""
     @Published private(set) var reviewProject = ""
+    /// Why the last attempt to file the reviewed meeting failed, shown under "Filed in".
+    @Published var reviewProblem: String?
     /// True while right Command is held, which shows the keys.
     @Published var keysHeld = false
     @Published var hoveringStrip = false
@@ -82,9 +84,11 @@ final class DeckModel: ObservableObject {
         let info = MeetingNotes.readInfo(folder)
         reviewTitle = (reviewNotes["title"] as? String) ?? ((info["invite"] as? [String: Any])?["title"] as? String) ?? "Meeting"
         reviewProject = ""
+        reviewProblem = nil
         if let note = info["note"] as? String {
             let url = URL(fileURLWithPath: note)
-            reviewProject = note.contains("/Meetings/Needs filing/") ? "" : url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+            let place = MeetingNotes.place(of: url)
+            reviewProject = place == MeetingNotes.needsFiling ? "" : place
         }
     }
 
@@ -420,8 +424,7 @@ struct DeckView: View {
     }
 
     static func filed(_ note: URL) -> String {
-        let project = note.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
-        return note.path.contains("/Meetings/Needs filing/") ? "in Needs filing" : "in \(project)"
+        "in \(MeetingNotes.label(MeetingNotes.place(of: note)))"
     }
 
     /// The newest line from Jotter, shown for a few seconds so it can be read without a click.
@@ -863,10 +866,13 @@ struct NotesPane: View {
             }
             HStack(spacing: 8) {
                 Text("Filed in").font(Theme.font(12)).foregroundStyle(Theme.muted)
-                ProjectButton(project: m.reviewProject, empty: "Needs filing: choose a project", urge: true) { refile() }
+                ProjectButton(project: m.reviewProject, empty: "Needs filing: choose a folder", urge: true) { refile() }
                 Spacer()
             }
-            .padding(.bottom, 14)
+            .padding(.bottom, m.reviewProblem == nil ? 14 : 4)
+            if let problem = m.reviewProblem {
+                Text(problem).font(Theme.font(12)).foregroundStyle(Theme.redText).fixedSize(horizontal: false, vertical: true).padding(.bottom, 14)
+            }
             NotesBody(notes: m.reviewNotes) { headline, text, on in
                 guard let f = m.review else { return }
                 MeetingNotes.setTask(recording: f, headline: headline, text: text, on)
@@ -878,8 +884,13 @@ struct NotesPane: View {
     private func refile() {
         guard let folder = m.review else { return }
         ProjectChooser.choose { name in
-            _ = try? MeetingNotes.move(recording: folder, to: name)
-            m.loadReview()
+            do {
+                _ = try MeetingNotes.move(recording: folder, to: name)
+                m.loadReview()
+            } catch {
+                m.loadReview()
+                m.reviewProblem = "Couldn't file this in \(MeetingNotes.label(name)): \(error.localizedDescription)"
+            }
             NotificationCenter.default.post(name: .jotterMeetingsChanged, object: nil)
         }
     }

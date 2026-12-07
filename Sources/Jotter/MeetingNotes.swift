@@ -34,7 +34,8 @@ enum MeetingNotes {
             info["invite"] = ["title": e.title, "invitees": e.invitees, "start": ISO8601DateFormatter().string(from: e.start),
                               "end": ISO8601DateFormatter().string(from: e.end), "description": String(e.description.prefix(1500))]
         }
-        let prompt = buildPrompt(transcript: body(of: transcript), started: started, chosenProject: chosen,
+        // A folder that is not a project tells the model nothing about projects.
+        let prompt = buildPrompt(transcript: body(of: transcript), started: started, chosenProject: isFolder(chosen) ? "" : chosen,
                                  invite: info["invite"] as? [String: Any])
         let notes = try await call(prompt)
         let data = try JSONSerialization.data(withJSONObject: notes, options: [.prettyPrinted, .sortedKeys])
@@ -66,8 +67,7 @@ enum MeetingNotes {
               let d = try? Data(contentsOf: recording.appendingPathComponent("notes.json")),
               let notes = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         let url = URL(fileURLWithPath: path)
-        let project = url.path.hasPrefix(folder(for: needsFiling).path) ? needsFiling
-            : url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+        let project = place(of: url)
         if let note = try? file(folder: recording, notes: notes, project: project, info: info) {
             info["note"] = note.path
             writeInfo(recording, info)
@@ -300,10 +300,41 @@ enum MeetingNotes {
 
     // MARK: Filing
 
+    /// Where a note is filed is a project's name, or the full path of any other folder the
+    /// user chose. Not every meeting belongs to a project.
+    static func isFolder(_ place: String) -> Bool { place.hasPrefix("/") }
+
+    /// The name to show for where a note is filed.
+    static func label(_ place: String) -> String { isFolder(place) ? URL(fileURLWithPath: place).lastPathComponent : place }
+
+    /// Where a filed note is: Needs filing, a project's name, or its folder's path.
+    static func place(of note: URL) -> String {
+        let dir = note.deletingLastPathComponent().standardizedFileURL
+        if dir.path.hasPrefix(folder(for: needsFiling).standardizedFileURL.path) { return needsFiling }
+        let projects = Projects.folder.standardizedFileURL.pathComponents
+        let parts = dir.pathComponents
+        if parts.count == projects.count + 2, parts.starts(with: projects), parts.last == "Meetings" { return parts[projects.count] }
+        return dir.path
+    }
+
+    /// Where a chosen folder files a note. Anything inside a project folder counts as that
+    /// project, and a new folder inside Projects becomes one. Any other folder takes the note
+    /// as it is. Nil for the Projects folder itself, which holds projects and no notes.
+    static func place(forChosen url: URL, about: String = "") -> String? {
+        let chosen = url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        let projects = Projects.folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        let needs = folder(for: needsFiling).standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        if chosen.starts(with: needs) { return needsFiling }
+        if chosen == projects { return nil }
+        if chosen.starts(with: projects) { return createProject(chosen[projects.count], about: about) }
+        return url.standardizedFileURL.path
+    }
+
     /// Where a meeting note lives for a project. Confidential and unfiled notes keep Meeting
     /// Desk's places, so the vault has one layout.
     static func folder(for project: String) -> URL {
         if project == needsFiling { return vault.appendingPathComponent("Meetings/Needs filing") }
+        if isFolder(project) { return URL(fileURLWithPath: project, isDirectory: true) }
         return Projects.folder.appendingPathComponent(project).appendingPathComponent("Meetings")
     }
 
@@ -390,7 +421,7 @@ enum MeetingNotes {
         let people = (notes["people"] as? [String]) ?? []
         var md: [String] = ["---", "type: meeting", "source: jotter", "date: \(day.string(from: started))",
                             "started: \(iso.string(from: started))"]
-        if project != needsFiling { md.append("project: \(project)") }
+        if project != needsFiling, !isFolder(project) { md.append("project: \(project)") }
         if !s("suggestedNewProject").isEmpty { md.append("suggested_project: \(s("suggestedNewProject"))") }
         if notes["confidential"] as? Bool == true { md.append("confidential: true") }
         if !people.isEmpty { md.append("people: [\(people.map { "\"\($0)\"" }.joined(separator: ", "))]") }

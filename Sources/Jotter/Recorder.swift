@@ -106,7 +106,7 @@ final class Recorder: ObservableObject {
     @Published private(set) var invite: WorkCalendar.Event?
 
     /// What the open sheet calls this meeting.
-    var meetingTitle: String { invite?.title ?? (project.isEmpty ? "Meeting" : project) }
+    var meetingTitle: String { invite?.title ?? (project.isEmpty ? "Meeting" : MeetingNotes.label(project)) }
 
     /// "With Hannah Reid, Michael Osei and 2 others", from the invite.
     var people: String {
@@ -129,13 +129,13 @@ final class Recorder: ObservableObject {
     /// Notes from everything said so far, while the recording carries on.
     func writeNotesSoFar() {
         guard kind == .meeting, let startedAt else { return }
-        companion.writeNotesSoFar(started: startedAt, project: project, invite: inviteInfo)
+        companion.writeNotesSoFar(started: startedAt, project: MeetingNotes.isFolder(project) ? "" : project, invite: inviteInfo)
     }
 
     /// What Jotter's reads and answers know besides the transcript.
     private func companionContext() -> String {
         var parts: [String] = []
-        if !project.isEmpty { parts.append("Project: \(project)") }
+        if !project.isEmpty, !MeetingNotes.isFolder(project) { parts.append("Project: \(project)") }
         if let e = invite {
             parts.append("Calendar invite: \"\(e.title)\"" + (e.invitees.isEmpty ? "" : ", invited: \(e.invitees.joined(separator: ", "))"))
             let about = MeetingNotes.inviteAbout(e.description)

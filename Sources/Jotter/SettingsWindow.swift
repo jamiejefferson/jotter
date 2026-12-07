@@ -30,7 +30,7 @@ struct SettingsView: View {
                         Button("Change…") { chooseFolder() }.buttonStyle(PillButtonStyle(small: true))
                         Button("Show in Finder") { NSWorkspace.shared.open(p.folder) }.buttonStyle(PillButtonStyle(small: true))
                     }
-                    hint("Notes are filed in Projects/<project>/Meetings inside this folder, or Meetings/Needs filing when the project is unclear. An Obsidian vault works well.")
+                    hint("Notes are filed in Projects/<project>/Meetings inside this folder, in any other folder you choose, or in Meetings/Needs filing when the place is unclear. An Obsidian vault works well.")
                 }
                 section(nil) { ConnectionSection() }
                 section("Dictation") {

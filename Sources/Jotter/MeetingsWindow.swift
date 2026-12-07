@@ -49,8 +49,7 @@ final class MeetingsModel: ObservableObject {
             let note = (info["note"] as? String).map { URL(fileURLWithPath: $0) }.flatMap { fm.fileExists(atPath: $0.path) ? $0 : nil }
             var project = ""
             if let note {
-                project = note.path.hasPrefix(MeetingNotes.folder(for: MeetingNotes.needsFiling).path)
-                    ? MeetingNotes.needsFiling : note.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+                project = MeetingNotes.place(of: note)
             }
             let label = info["label"] as? String ?? ""
             return Item(id: f, title: (notes?["title"] as? String) ?? (label.isEmpty ? "Meeting" : label), started: started,
@@ -79,7 +78,7 @@ final class MeetingsModel: ObservableObject {
         panel.directoryURL = Projects.folder
         panel.prompt = "File here"
         let suggested = notes(item)["suggestedNewProject"] as? String ?? ""
-        panel.message = "Choose the project folder for this meeting, or make one with New Folder."
+        panel.message = "Choose the folder for this meeting, or make one with New Folder. A folder in Projects is a project."
             + (suggested.isEmpty ? "" : " Suggested: \(suggested)")
         let done: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
@@ -89,18 +88,9 @@ final class MeetingsModel: ObservableObject {
     }
 
     func file(_ item: Item, inFolder url: URL) {
-        let chosen = url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        let projects = Projects.folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        let needs = MeetingNotes.folder(for: MeetingNotes.needsFiling).standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        if chosen.starts(with: needs) { move(item, to: MeetingNotes.needsFiling); return }
-        // Anything inside a project folder counts as that project.
-        guard chosen.count > projects.count, chosen.starts(with: projects) else {
-            problem = "Choose a folder inside Projects in the vault."
-            return
-        }
         let about = (notes(item)["subject"] as? String).map { "Meetings about \($0)." } ?? ""
-        guard let name = MeetingNotes.createProject(chosen[projects.count], about: about) else {
-            problem = "Couldn't use that folder as a project."
+        guard let name = MeetingNotes.place(forChosen: url, about: about) else {
+            problem = "Projects holds project folders. Open one, make one, or choose any other folder."
             return
         }
         move(item, to: name)
@@ -199,7 +189,7 @@ struct MeetingsView: View {
                             Text("\(Self.when(item.started)) · \(Recorder.clock(item.seconds))").font(Theme.meta).foregroundStyle(Theme.muted)
                             HStack(spacing: 6) {
                                 if item.project == MeetingNotes.needsFiling || item.project.isEmpty { Dot() }
-                                Text(item.project.isEmpty ? (item.hasNotes ? "Not filed" : "No notes yet") : item.project)
+                                Text(item.project.isEmpty ? (item.hasNotes ? "Not filed" : "No notes yet") : MeetingNotes.label(item.project))
                                     .font(Theme.meta).foregroundStyle(item.project == MeetingNotes.needsFiling || item.project.isEmpty ? Theme.redText : Theme.body)
                             }
                         }
@@ -275,12 +265,12 @@ struct MeetingsView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "folder").font(.system(size: 12, weight: .semibold))
-                            Text(item.project.isEmpty ? "Choose a project" : item.project)
+                            Text(item.project.isEmpty ? "Choose a folder" : MeetingNotes.label(item.project))
                         }
                     }
                     .buttonStyle(PillButtonStyle()).fixedSize()
                     .disabled(!item.hasNotes)
-                    .help("Choose or create the project folder")
+                    .help("Choose or create the folder")
                     Spacer()
                     if let note = item.note {
                         Button("Open Folder") { NSWorkspace.shared.activateFileViewerSelecting([note]) }
@@ -516,5 +506,32 @@ enum TaskCheck {
         let h = first["headline"] as? String ?? "", t = first["text"] as? String ?? ""
         MeetingNotes.setTask(recording: recording, headline: h, text: t, true); show("added one")
         MeetingNotes.setTask(recording: recording, headline: h, text: t, false); show("removed it")
+    }
+}
+
+/// `Jotter --assign-check <copy of a recording folder> <chosen folder> -notesFolder <scratch folder>`:
+/// files the copy's note in Needs filing, assigns the chosen folder as the folder chooser would,
+/// and prints where the note ended up and what each screen would then show.
+enum AssignCheck {
+    @MainActor static func run(recording: URL, chosen: URL) {
+        guard let d = try? Data(contentsOf: recording.appendingPathComponent("notes.json")),
+              let notes = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { print("no notes"); return }
+        var info = MeetingNotes.readInfo(recording)
+        info["note"] = nil; info["project"] = ""
+        guard let first = try? MeetingNotes.file(folder: recording, notes: notes, project: MeetingNotes.needsFiling, info: info) else { print("could not write the note"); return }
+        info["note"] = first.path
+        MeetingNotes.writeInfo(recording, info)
+        func show(_ label: String) {
+            let i = MeetingNotes.readInfo(recording)
+            let path = i["note"] as? String ?? ""
+            let url = URL(fileURLWithPath: path)
+            let inNeeds = path.contains("/Meetings/Needs filing/")
+            print("\(label): note exists \(FileManager.default.fileExists(atPath: path)), in Needs filing \(inNeeds), shown as '\(MeetingNotes.label(MeetingNotes.place(of: url)))', saved project '\(i["project"] as? String ?? "")'")
+        }
+        show("before")
+        guard let name = ProjectChooser.project(for: chosen) else { print("the chooser refused that folder"); return }
+        print("chooser gives project '\(name)'")
+        do { _ = try MeetingNotes.move(recording: recording, to: name) } catch { print("move failed: \(error.localizedDescription)") }
+        show("after")
     }
 }

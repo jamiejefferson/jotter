@@ -8,6 +8,10 @@ enum Entry {
             MainActor.assumeIsolated { FileCheck.run(recording: URL(fileURLWithPath: CommandLine.arguments[2]), folder: URL(fileURLWithPath: CommandLine.arguments[3])) }
             return
         }
+        if CommandLine.arguments.dropFirst().first == "--assign-check", CommandLine.arguments.count > 3 {
+            MainActor.assumeIsolated { AssignCheck.run(recording: URL(fileURLWithPath: CommandLine.arguments[2]), chosen: URL(fileURLWithPath: CommandLine.arguments[3])) }
+            return
+        }
         if CommandLine.arguments.dropFirst().first == "--task-check", CommandLine.arguments.count > 2 {
             TaskCheck.run(recording: URL(fileURLWithPath: CommandLine.arguments[2]))
             return

@@ -34,10 +34,10 @@ Jotter appears as an icon in the menu bar. It checks for new versions every few 
 - **Before a call:** Jotter asks "Jot notes for this meeting?" three minutes before a calendar meeting that has other people or a call link, or when Teams, Zoom, FaceTime or a browser call has used the microphone for 15 seconds. It shows who is invited, what the invite says and the project matched from it, which you can change by choosing a folder. "Record now" starts; "Start at 14:00" shrinks to a strip and records by itself at that time. "Not this time" can also stop Jotter asking about that meeting series, about calls with no invite, or for the rest of the day; Settings lists what you refused. If you're recording and the call app lets go of the microphone for 45 seconds, a notification offers to stop and write the notes. Turn the question off in Settings › General.
 - **After a call:** the strip shows progress and then "Notes ready" with Open, Copy notes and Share actions. Open shows the notes and transcript with the ask field beside them.
 - **Tasks:** actions in a note are plain bullets. "Add to tasks" on an action turns it into a tick box, for task tools that read tick boxes from your notes.
-- **Meetings window:** every meeting with its notes and transcript, with copy, share and "Ask about this meeting". "Filed in" moves a note to another project folder.
+- **Meetings window:** every meeting with its notes and transcript, with copy, share and "Ask about this meeting". "Filed in" moves a note to another project, or to any folder you choose.
 - The key can be changed in Settings (right ⌘, right ⌥, right ⌃ or Fn).
 
-Notes go to `<notes folder>/Projects/<project>/Meetings/`, or `<notes folder>/Meetings/Needs filing/` when the project is unclear, with the transcript beside them. Each note keeps a "My notes" section that survives rewrites.
+Notes go to `<notes folder>/Projects/<project>/Meetings/`, to any other folder you choose for a meeting, or to `<notes folder>/Meetings/Needs filing/` when the place is unclear, with the transcript beside them. Each note keeps a "My notes" section that survives rewrites.
 
 ## Privacy
 
