@@ -518,3 +518,30 @@ enum TaskCheck {
         MeetingNotes.setTask(recording: recording, headline: h, text: t, false); show("removed it")
     }
 }
+
+/// `Jotter --assign-check <copy of a recording folder> <chosen folder> -notesFolder <scratch folder>`:
+/// files the copy's note in Needs filing, assigns the chosen folder as the folder chooser would,
+/// and prints where the note ended up and what each screen would then show.
+enum AssignCheck {
+    @MainActor static func run(recording: URL, chosen: URL) {
+        guard let d = try? Data(contentsOf: recording.appendingPathComponent("notes.json")),
+              let notes = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { print("no notes"); return }
+        var info = MeetingNotes.readInfo(recording)
+        info["note"] = nil; info["project"] = ""
+        guard let first = try? MeetingNotes.file(folder: recording, notes: notes, project: MeetingNotes.needsFiling, info: info) else { print("could not write the note"); return }
+        info["note"] = first.path
+        MeetingNotes.writeInfo(recording, info)
+        func show(_ label: String) {
+            let i = MeetingNotes.readInfo(recording)
+            let path = i["note"] as? String ?? ""
+            let url = URL(fileURLWithPath: path)
+            let inNeeds = path.contains("/Meetings/Needs filing/")
+            print("\(label): note exists \(FileManager.default.fileExists(atPath: path)), in Needs filing \(inNeeds), folder \(url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent), saved project '\(i["project"] as? String ?? "")'")
+        }
+        show("before")
+        guard let name = ProjectChooser.project(for: chosen) else { print("the chooser refused that folder"); return }
+        print("chooser gives project '\(name)'")
+        do { _ = try MeetingNotes.move(recording: recording, to: name) } catch { print("move failed: \(error.localizedDescription)") }
+        show("after")
+    }
+}

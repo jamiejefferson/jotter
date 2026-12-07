@@ -113,7 +113,13 @@ enum ProjectChooser {
         panel.level = .modalPanel
         NSApp.activate(ignoringOtherApps: true)
         panel.begin { response in
-            guard response == .OK, let url = panel.url, let name = project(for: url) else { return }
+            guard response == .OK, let url = panel.url else { return }
+            guard let name = project(for: url) else {
+                // A folder outside Projects cannot hold a project. Say so and ask again:
+                // closing without a word leaves the note where it was with no reason given.
+                choose(message: "That folder is outside Projects, so nothing changed. Choose a folder inside Projects.", done: done)
+                return
+            }
             done(name)
         }
     }
