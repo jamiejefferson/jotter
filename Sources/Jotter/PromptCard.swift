@@ -98,7 +98,7 @@ enum Refusals {
 /// New Folder in that panel makes a new project.
 @MainActor
 enum ProjectChooser {
-    static func choose(message: String = "Choose the project folder for this meeting, or make one with New Folder.",
+    static func choose(message: String = "Choose the folder for this meeting, or make one with New Folder. A folder in Projects is a project.",
                        done: @escaping (String) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -115,9 +115,9 @@ enum ProjectChooser {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             guard let name = project(for: url) else {
-                // A folder outside Projects cannot hold a project. Say so and ask again:
+                // The Projects folder holds projects and no notes. Say so and ask again:
                 // closing without a word leaves the note where it was with no reason given.
-                choose(message: "That folder is outside Projects, so nothing changed. Choose a folder inside Projects.", done: done)
+                choose(message: "Projects holds project folders. Open one, make one with New Folder, or choose any other folder.", done: done)
                 return
             }
             done(name)
@@ -127,10 +127,7 @@ enum ProjectChooser {
     /// The project a chosen folder belongs to: anything inside a project folder counts as
     /// that project, and a new folder becomes one. Nil for a folder outside Projects.
     static func project(for url: URL, about: String = "") -> String? {
-        let chosen = url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        let projects = Projects.folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        guard chosen.count > projects.count, chosen.starts(with: projects) else { return nil }
-        return MeetingNotes.createProject(chosen[projects.count], about: about)
+        MeetingNotes.place(forChosen: url, about: about)
     }
 }
 
@@ -328,12 +325,12 @@ struct ProjectButton: View {
         Button(action: choose) {
             HStack(spacing: 6) {
                 Image(systemName: "folder").font(.system(size: size - 2, weight: .semibold))
-                Text(project.isEmpty ? empty : project).font(Theme.font(size, project.isEmpty ? .regular : .medium)).lineLimit(1)
+                Text(project.isEmpty ? empty : MeetingNotes.label(project)).font(Theme.font(size, project.isEmpty ? .regular : .medium)).lineLimit(1)
             }
             .foregroundStyle(project.isEmpty ? (urge ? Theme.accentText : Theme.muted) : Theme.ink)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Choose the project folder, or make one with New Folder")
+        .help("Choose the folder, or make one with New Folder")
     }
 }

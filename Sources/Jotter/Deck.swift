@@ -87,7 +87,8 @@ final class DeckModel: ObservableObject {
         reviewProblem = nil
         if let note = info["note"] as? String {
             let url = URL(fileURLWithPath: note)
-            reviewProject = note.contains("/Meetings/Needs filing/") ? "" : url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+            let place = MeetingNotes.place(of: url)
+            reviewProject = place == MeetingNotes.needsFiling ? "" : place
         }
     }
 
@@ -423,8 +424,7 @@ struct DeckView: View {
     }
 
     static func filed(_ note: URL) -> String {
-        let project = note.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
-        return note.path.contains("/Meetings/Needs filing/") ? "in Needs filing" : "in \(project)"
+        "in \(MeetingNotes.label(MeetingNotes.place(of: note)))"
     }
 
     /// The newest line from Jotter, shown for a few seconds so it can be read without a click.
@@ -866,7 +866,7 @@ struct NotesPane: View {
             }
             HStack(spacing: 8) {
                 Text("Filed in").font(Theme.font(12)).foregroundStyle(Theme.muted)
-                ProjectButton(project: m.reviewProject, empty: "Needs filing: choose a project", urge: true) { refile() }
+                ProjectButton(project: m.reviewProject, empty: "Needs filing: choose a folder", urge: true) { refile() }
                 Spacer()
             }
             .padding(.bottom, m.reviewProblem == nil ? 14 : 4)
@@ -889,7 +889,7 @@ struct NotesPane: View {
                 m.loadReview()
             } catch {
                 m.loadReview()
-                m.reviewProblem = "Couldn't file this in \(name): \(error.localizedDescription)"
+                m.reviewProblem = "Couldn't file this in \(MeetingNotes.label(name)): \(error.localizedDescription)"
             }
             NotificationCenter.default.post(name: .jotterMeetingsChanged, object: nil)
         }
