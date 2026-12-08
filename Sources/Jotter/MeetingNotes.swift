@@ -1,7 +1,7 @@
 import Foundation
 
 /// Turns a meeting transcript into notes (goals, actions, decisions) with Kimi K3 through
-/// KeyBus, then files them in the vault with the transcript beside them.
+/// OpenRouter or Equip, then files them in the vault with the transcript beside them.
 ///
 /// Kimi K3 won the 2026-11-12 bake-off: 7.5 out of 10 against 7.0 for Opus 5.5, at about
 /// $0.056 a meeting. The prompt is the bake-off's, with its two fixes: no closing dates as

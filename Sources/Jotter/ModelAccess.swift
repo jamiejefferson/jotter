@@ -2,8 +2,8 @@ import Foundation
 import Security
 
 /// How Jotter reaches the models that write notes and tidy dictation. A person's own
-/// OpenRouter key comes first, so anyone can use Jotter with their own account; KeyBus is the
-/// fallback where a KeyBus key exists. Every request asks OpenRouter to use only providers
+/// OpenRouter key comes first, so anyone can use Jotter with their own account; Equip (which was
+/// KeyBus) is the fallback where an Equip key exists. Every request asks OpenRouter to use only providers
 /// that neither store nor train on what is sent, whichever route carries it.
 enum ModelAccess {
     struct Route {
@@ -13,13 +13,13 @@ enum ModelAccess {
     }
 
     static let openRouterURL = URL(string: "https://openrouter.ai/api/v1/chat/completions")!
-    static let keyBusURL = URL(string: "https://keybus.projject.ai/openrouter/v1/chat/completions")!
+    static let equipURL = URL(string: "https://equip.projject.ai/openrouter/v1/chat/completions")!
     private static let service = "com.eqtr.jotter.openrouter"
 
     /// The route to use now, or nil when nothing is connected.
     static func route() -> Route? {
         if let k = openRouterKey() { return Route(url: openRouterURL, key: k, name: "OpenRouter") }
-        if let k = Cleanup.keyBusKey() { return Route(url: keyBusURL, key: k, name: "KeyBus") }
+        if let k = Cleanup.equipKey() { return Route(url: equipURL, key: k, name: "Equip") }
         return nil
     }
 
@@ -34,6 +34,11 @@ enum ModelAccess {
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         // OpenRouter shows this name on its activity page, so people can tell Jotter's calls apart.
         req.setValue("Jotter", forHTTPHeaderField: "X-Title")
+        if r.name == "Equip" {
+            // Tidying and meeting notes must keep to what was said, so Equip adds no personal notes and learns nothing.
+            req.setValue("off", forHTTPHeaderField: "x-equip-context")
+            req.setValue("off", forHTTPHeaderField: "x-equip-learn")
+        }
         return req
     }
 
