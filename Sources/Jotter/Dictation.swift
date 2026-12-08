@@ -814,7 +814,7 @@ enum Cleanup {
         return out.trimmingCharacters(in: .whitespaces)
     }
 
-    // MARK: Tidy, with a model through OpenRouter (directly, or via KeyBus)
+    // MARK: Tidy, with a model through OpenRouter (directly, or via Equip)
 
     static var instructionsFile: URL { Store.recordings.deletingLastPathComponent().appendingPathComponent("tidying.txt") }
 
@@ -847,7 +847,7 @@ enum Cleanup {
     }
 
     private static var cachedKey: String?
-    private static let ownService = "com.eqtr.jotter.keybus"
+    private static let ownService = "com.eqtr.jotter.keybus"  // the Keychain name KeyBus-era builds used
 
     private static func readKey(service: String) -> String? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
@@ -857,14 +857,16 @@ enum Cleanup {
         return String(data: d, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Jotter's KeyBus key, from Jotter's key file. The first time, it is copied once from
-    /// the Keychain (where the connect step put it), which may ask for the password one last time.
-    static func keyBusKey() -> String? {
+    /// Jotter's Equip key, from Jotter's key file. Equip was KeyBus: a key saved under the old name
+    /// moves to the new one. The first time, it is copied once from the Keychain (where the connect
+    /// step put it), which may ask for the password one last time. Keys KeyBus issued (kb-) still work.
+    static func equipKey() -> String? {
         if let cachedKey { return cachedKey }
-        if let k = KeyFile.read("keybus") { cachedKey = k; return k }
-        // Only look in the Keychain if a KeyBus key was ever stored there; otherwise there's nothing to copy.
+        if let k = KeyFile.read("equip") { cachedKey = k; return k }
+        if let k = KeyFile.read("keybus") { KeyFile.write("equip", k); KeyFile.remove("keybus"); cachedKey = k; return k }
+        // Only look in the Keychain if a key was ever stored there; otherwise there's nothing to copy.
         guard let k = readKey(service: ownService) ?? readKey(service: "jotter-keybus-key") else { return nil }
-        KeyFile.write("keybus", k)
+        KeyFile.write("equip", k)
         cachedKey = k
         return k
     }

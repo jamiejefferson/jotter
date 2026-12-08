@@ -87,8 +87,8 @@ struct ConnectionSection: View {
         case "OpenRouter":
             let k = ModelAccess.openRouterKey() ?? ""
             return "Notes and tidying use your OpenRouter key (ending \(k.suffix(4))), billed to your account. Jotter asks OpenRouter for providers that don't store or train on what you send."
-        case "KeyBus":
-            return "Notes and tidying go through KeyBus. Add your own OpenRouter key to use that instead."
+        case "Equip":
+            return "Notes and tidying go through Equip. Add your own OpenRouter key to use that instead."
         default:
             return "Add an OpenRouter key so Jotter can write meeting notes and tidy dictation. Recording, transcripts and Light tidying work without one."
         }

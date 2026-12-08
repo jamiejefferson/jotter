@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Canon and Indy's visual language, taken from `Canon/canon/ui.py` and
-/// `Indy/engine/aircover/ui.py` (Geist, one pink accent, pill buttons, 16px-radius cards,
+/// `Indy/engine/aircover/ui.py` (Geist, one signature red, pill buttons, 16px-radius cards,
 /// the lowercase heavy wordmark with an accent bar), turned to dark: Canon's ink #111111
 /// becomes the ground and the greys invert around it.
 enum Theme {
@@ -17,10 +17,10 @@ enum Theme {
     static let muted = Color(hex: 0x8F8F8F)
     static let inverse = Color(hex: 0x111111)  // text on an ink-filled pill
     static let onAccent = Color.white
-    static let accent = Color(hex: 0xFF0055)
+    static let accent = Color(hex: 0xEC055E)   // the signature red: fills, bars, dots, borders. Never text below 24px
     static let dot = accent
-    static let redText = accent                // the brand red itself, never a tint (4.7:1 on the ground)
-    static let accentText = Color(hex: 0xFF5C8A) // the accent lifted for small text that asks for a choice
+    static let redText = ink                   // small text that needs attention is ink, with a dot beside it (the red is 4.27:1 on the ground)
+    static let accentText = ink                // small text that asks for a choice is ink; the system has one red and no tints
     /// Quiet fills and hairlines for buttons, fields and pills.
     static let subtleFill = Color.white.opacity(0.06)
     static let subtleLine = Color.white.opacity(0.10)

@@ -106,7 +106,7 @@ $B --show-meetings | --show-settings | --show-feedback
 | `Companion.swift` | Jotter's reads of the call, the ask field, look-ups and notes so far. |
 | `Keys.swift` | The right ⌘ keys. |
 | `Brief.swift` | The call brief: reads a project's earlier notes, writes ticks back, matches invites to projects, writes the briefing. |
-| `ModelAccess.swift` | OpenRouter (or KeyBus) connection and key files. |
+| `ModelAccess.swift` | OpenRouter (or Equip, which was KeyBus) connection and key files. |
 | `Profile.swift` | Per-person settings: name, notes folder, calendar. |
 | `WorkCalendar.swift` | Optional match to a calendar invite through the Composio CLI. |
 | `JotterApp.swift`, `MeetingsWindow.swift`, `SettingsWindow.swift`, `ConnectionView.swift`, `Theme.swift` | The rest of the interface. |
