@@ -103,6 +103,28 @@ final class DeckModel: ObservableObject {
 private final class DeckPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { MainActor.assumeIsolated { Deck.shared.model.fold(); resignKey() } }
+
+    // Anything dropped on the deck before or during a meeting goes into the pre-read. The whole
+    // panel takes the drop, so the target is the card itself, buttons and text included.
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated {
+            guard PreRead.shared.accepting else { return [] }
+            PreRead.shared.targeted = true
+            return .copy
+        }
+    }
+    func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { PreRead.shared.accepting ? .copy : [] }
+    }
+    func draggingExited(_ sender: NSDraggingInfo?) { MainActor.assumeIsolated { PreRead.shared.targeted = false } }
+    func draggingEnded(_ sender: NSDraggingInfo) { MainActor.assumeIsolated { PreRead.shared.targeted = false } }
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        MainActor.assumeIsolated {
+            PreRead.shared.targeted = false
+            guard PreRead.shared.accepting else { return false }
+            return PreRead.shared.take(sender.draggingPasteboard)
+        }
+    }
 }
 
 /// Jotter's one floating surface. A strip says what Jotter is doing; a tray under it holds
@@ -124,6 +146,7 @@ final class Deck: NSObject, NSWindowDelegate {
         let r = recorder
         if r.kind != nil, model.review != nil { model.endReview() }
         let visible = PromptCard.shared.stage != .hidden || r.kind != nil || r.showingResult || model.review != nil
+        PreRead.shared.accepting = (PromptCard.shared.stage != .hidden && r.kind == nil) || r.kind == .meeting
         CommandKeys.shared.update(prompt: PromptCard.shared.stage != .hidden && r.kind == nil, note: r.kind == .note,
                                   meeting: r.kind == .meeting, review: r.kind == nil && model.review != nil)
         if visible { show() } else { model.fold(); panel?.orderOut(nil) }
@@ -162,9 +185,11 @@ final class Deck: NSObject, NSWindowDelegate {
             p.hidesOnDeactivate = false
             p.becomesKeyOnlyIfNeeded = true
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            p.registerForDraggedTypes(PreRead.dropTypes)
             let r = recorder
             let root = DeckView().environmentObject(r).environmentObject(r.brief).environmentObject(r.live)
                 .environmentObject(r.companion).environmentObject(PromptCard.shared).environmentObject(model)
+                .environmentObject(PreRead.shared)
             let host = NSHostingController(rootView: AnyView(root))
             host.sizingOptions = [.preferredContentSize]
             p.contentViewController = host
@@ -231,6 +256,7 @@ struct DeckView: View {
     @EnvironmentObject var m: DeckModel
     @EnvironmentObject var live: LiveTranscript
     @EnvironmentObject var jot: Companion
+    @EnvironmentObject var pre: PreRead
 
     enum Mode { case asking, waiting, note, meeting, result, review, none }
 
@@ -273,7 +299,7 @@ struct DeckView: View {
         }
         .frame(width: sheet ? 840 : mode == .asking ? 420 : nil, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 22).fill(Theme.ground))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.subtleLine, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(pre.targeted ? Theme.accent : Theme.subtleLine, lineWidth: pre.targeted ? 2 : 1))
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .fixedSize()
         .onHover { inside in if !inside { m.pointerLeft() } }
@@ -297,6 +323,10 @@ struct DeckView: View {
                 Text("starts \(c.event.map { PromptCard.time($0.start) } ?? "")").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink).fixedSize().allowsHitTesting(false)
                 divider.allowsHitTesting(false)
                 ProjectButton(project: c.project, urge: true) { c.chooseProject() }
+                if !pre.isEmpty {
+                    Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                        .help("Pre-read: \(pre.items.map(\.name).joined(separator: ", "))")
+                }
                 Button("Record now") { c.recordNow() }.buttonStyle(PillButtonStyle(primary: true, small: true))
             case .note:
                 RecordingState().allowsHitTesting(false)
@@ -537,6 +567,7 @@ enum Clipboard {
 
 struct AskingTray: View {
     @EnvironmentObject var c: PromptCard
+    @EnvironmentObject var pre: PreRead
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -561,6 +592,7 @@ struct AskingTray: View {
                 Text(c.summary).font(Theme.font(13, .light)).foregroundStyle(Theme.body)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
+            PreReadBox(status: c.prereadStatus).padding(.top, 16)
             HStack(spacing: 8) {
                 Button("Record now") { c.recordNow() }.buttonStyle(PillButtonStyle(primary: true))
                 if c.canWait, let e = c.event {
@@ -599,6 +631,7 @@ struct AskingTray: View {
 struct BriefPane: View {
     @EnvironmentObject var r: Recorder
     @EnvironmentObject var b: BriefModel
+    @EnvironmentObject var pre: PreRead
     @State private var question = ""
 
     var body: some View {
@@ -613,6 +646,13 @@ struct BriefPane: View {
                     Text(r.people).font(Theme.font(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                 }
                 briefing.padding(.top, 14)
+                if !b.toRaise.isEmpty {
+                    section("To raise today", b.toRaise.filter { !$0.done }.count)
+                    ForEach(b.toRaise) { item in
+                        BriefRow(item: item, toggle: { b.toggleRaise(item) }, drop: { b.dropRaise(item) },
+                                 dropHelp: "Take this question off today's list").padding(.top, 10)
+                    }
+                }
                 section("Open questions", b.questions.filter { !$0.done }.count)
                 ForEach(b.questions) { item in
                     BriefRow(item: item, toggle: { b.toggle(item) }, drop: { b.drop(item) }).padding(.top, 10)
@@ -628,6 +668,7 @@ struct BriefPane: View {
                     section("Actions to chase", b.actions.filter { !$0.done }.count)
                     ForEach(b.actions) { item in BriefRow(item: item, toggle: { b.toggle(item) }, drop: nil).padding(.top, 10) }
                 }
+                PreReadBox(status: pre.isEmpty ? "Drop notes or a doc here and Jotter drafts questions to raise." : "").padding(.top, 24)
             }
             .padding(18)
             .frame(width: 420, alignment: .leading)
@@ -661,10 +702,10 @@ struct BriefPane: View {
                 ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 14, height: 14)
                 Text("Writing the briefing…").font(Theme.font(12)).foregroundStyle(Theme.muted)
             }
-        } else if r.project.isEmpty {
+        } else if r.project.isEmpty && pre.isEmpty {
             Text("Choose a project and Jotter shows what its earlier notes left open.").font(Theme.font(13, .light)).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if !b.hasNotes {
+        } else if !b.hasNotes && pre.isEmpty {
             Text("No earlier notes for this project yet.").font(Theme.font(13, .light)).foregroundStyle(Theme.muted)
         }
     }
@@ -681,6 +722,7 @@ struct BriefRow: View {
     let item: BriefItem
     let toggle: () -> Void
     let drop: (() -> Void)?
+    var dropHelp = "Delete this question. It will not come back in later calls."
     @State private var hovering = false
 
     var body: some View {
@@ -718,7 +760,7 @@ struct BriefRow: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(hovering ? 1 : 0)
-                .help("Delete this question. It will not come back in later calls.")
+                .help(dropHelp)
             }
         }
         .onHover { hovering = $0 }

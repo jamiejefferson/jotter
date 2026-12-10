@@ -145,7 +145,13 @@ final class PromptCard: ObservableObject {
     @Published private(set) var app: String?
     @Published private(set) var matched = false
     @Published private(set) var summary = ""
-    @Published var project = "" { didSet { if project != oldValue { matched = false; summarise() } } }
+    @Published var project = "" { didSet { if project != oldValue { matched = false; summarise(); warm() } } }
+    /// True while the briefing is drafted from the pre-read, before the meeting starts.
+    @Published private(set) var drafting = false
+    /// How many questions to raise the pre-read gave, once drafted.
+    @Published private(set) var drafted: Int?
+    private var warmTimer: Timer?
+    private var watchingPreRead = false
 
     private var startTimer: Timer?
     private var expiry: Timer?
@@ -172,6 +178,10 @@ final class PromptCard: ObservableObject {
     var about: String { event.map { MeetingNotes.inviteAbout($0.description) } ?? "" }
 
     func ask(event: WorkCalendar.Event?, app: String?) {
+        if !watchingPreRead {
+            watchingPreRead = true
+            PreRead.shared.whenChanged { PromptCard.shared.warm() }
+        }
         self.event = event
         self.app = app
         let match = event.flatMap { ProjectMatch.project(forInvite: $0.title) }
@@ -183,7 +193,8 @@ final class PromptCard: ObservableObject {
         // An untouched question for a calendar meeting goes ten minutes after the start.
         if app == nil, let event {
             expiry = Timer.scheduledTimer(withTimeInterval: max(60, event.start.timeIntervalSinceNow + 600), repeats: false) { _ in
-                Task { @MainActor in if PromptCard.shared.stage == .asking { PromptCard.shared.close() } }
+                // A question with a pre-read in it has been touched, so it stays.
+                Task { @MainActor in if PromptCard.shared.stage == .asking && PreRead.shared.isEmpty { PromptCard.shared.close() } }
             }
         }
     }
@@ -201,6 +212,39 @@ final class PromptCard: ObservableObject {
 
     func chooseProject() {
         ProjectChooser.choose { [weak self] name in self?.project = name }
+    }
+
+    /// What the pre-read box on the card says.
+    var prereadStatus: String {
+        if PreRead.shared.isEmpty { return "Jotter reads it before the call and drafts questions to get people talking about." }
+        if drafting { return "Reading it and drafting questions to raise…" }
+        if ModelAccess.route() == nil { return "Jotter needs its model connection in Settings to draft questions." }
+        if let n = drafted, n > 0 { return n == 1 ? "1 question to raise is ready in the brief. Jotter prompts you with it during the call." : "\(n) questions to raise are ready in the brief. Jotter prompts you with them during the call." }
+        return "Jotter uses this during the call."
+    }
+
+    /// Drafts the briefing as soon as the pre-read settles, so it is ready when the meeting starts.
+    /// The recording's brief finds it in the cache under the same key.
+    func warm() {
+        warmTimer?.invalidate()
+        drafted = nil
+        guard stage != .hidden, !preview, !PreRead.shared.isEmpty, ModelAccess.route() != nil else { drafting = false; return }
+        drafting = true
+        warmTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) { _ in
+            Task { @MainActor in
+                let c = PromptCard.shared
+                let project = c.project, title = c.event?.title ?? "", about = c.event?.description ?? ""
+                let pre = PreRead.shared, mark = pre.fingerprint
+                let loaded = Brief.load(project: project)
+                let key = Brief.briefingKey(loaded, invite: title, preread: mark)
+                let b: Briefing?
+                if let cached = Brief.cachedBriefing(project: project, key: key) { b = cached }
+                else { b = await Brief.writeBriefing(project: project, loaded: loaded, inviteTitle: title, inviteAbout: about, preread: pre.text(), key: key) }
+                guard pre.fingerprint == mark, c.project == project else { return }
+                c.drafted = b?.questions?.count ?? 0
+                c.drafting = false
+            }
+        }
     }
 
     func recordNow() {
@@ -224,7 +268,8 @@ final class PromptCard: ObservableObject {
         }
     }
 
-    func close() { hide() }
+    /// Closing without recording throws the pre-read away with the question.
+    func close() { hide(); PreRead.shared.clear() }
 
     enum Refusal { case series, withoutInvite, today }
 
@@ -236,11 +281,12 @@ final class PromptCard: ObservableObject {
         case .today: Refusals.today = true
         }
         hide()
+        PreRead.shared.clear()
     }
 
     /// The call that raised the question has ended, so it no longer applies.
     func withdrawMicPrompt() {
-        if stage == .asking, app != nil { hide() }
+        if stage == .asking, app != nil { hide(); PreRead.shared.clear() }
     }
 
     private func hide() {
