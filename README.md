@@ -25,13 +25,13 @@ Jotter appears as an icon in the menu bar. It checks for new versions every few 
 - **Dictate:** hold right ⌘, speak, let go. The words are pasted where you were typing. Hold Shift too to say a correction, such as "change Thursday to Friday" or "scratch that".
 - **Meeting:** double-tap right ⌘ to start and stop (or ⌃⌥⌘J). One small floating strip shows the time, the views, Pause and Stop. Drag it anywhere, as you would a window, and it stays there. The three controls on its left close it, minimise it to the strip and expand it.
 - **Views during a call:** the strip reads Brief, Notes, Transcript and Jotter. Click a word to open that view under the strip and click it again to fold it. Resting the pointer on a word shows the view until the pointer leaves.
-  - **Brief:** a short briefing for today, then the open questions and the actions to chase from the project's earlier notes. Tick one off and it is ticked in the note it came from. Add a question for this call, or delete one so it does not come back.
+  - **Brief:** a short briefing for today, the questions to raise drafted from the pre-read, then the open questions and the actions to chase from the project's earlier notes. Tick one off and it is ticked in the note it came from. Add a question for this call, or delete one so it does not come back.
   - **Notes:** "Write notes so far" writes notes from everything said up to now while the recording carries on.
   - **Transcript:** the words of the call a few seconds after they are said, labelled You and Call.
   - **Jotter:** every 5 minutes Jotter reads the call so far and adds up to three remarks: a question worth asking, an idea, or something left unsettled. Each is one line that opens for more, and the newest shows under the strip for 8 seconds. The ask field answers questions about the meeting from the transcript, and the answers are added to the note. Start a question with "look up" to search the web.
 - **Right ⌘ keys:** while Jotter is on screen, hold right ⌘ and press 1 to 4 for a view, J to ask, N for notes so far, B to fold, P to pause, full stop to stop, or R to record when Jotter asks. The app in front does not receive those keys. Hold right ⌘ for a moment to see them. Turn them off in Settings › During a call.
 - **Voice note:** ⌃⌥⌘N records your mic only.
-- **Before a call:** Jotter asks "Jot notes for this meeting?" three minutes before a calendar meeting that has other people or a call link, or when Teams, Zoom, FaceTime or a browser call has used the microphone for 15 seconds. It shows who is invited, what the invite says and the project matched from it, which you can change by choosing a folder. "Record now" starts; "Start at 14:00" shrinks to a strip and records by itself at that time. "Not this time" can also stop Jotter asking about that meeting series, about calls with no invite, or for the rest of the day; Settings lists what you refused. If you're recording and the call app lets go of the microphone for 45 seconds, a notification offers to stop and write the notes. Turn the question off in Settings › General.
+- **Before a call:** Jotter asks "Jot notes for this meeting?" three minutes before a calendar meeting that has other people or a call link, or when Teams, Zoom, FaceTime or a browser call has used the microphone for 15 seconds. It shows who is invited, what the invite says and the project matched from it, which you can change by choosing a folder. Drop notes, a document or an email on it, or paste or type some context, and Jotter drafts questions to raise in the meeting; it reads Word, PDF, PowerPoint, Excel, RTF, HTML and text. Those questions appear in the Brief, Jotter prompts you with the ones the call has not covered, and the notes use the pre-read for names and background. "Record now" starts; "Start at 14:00" shrinks to a strip and records by itself at that time. "Not this time" can also stop Jotter asking about that meeting series, about calls with no invite, or for the rest of the day; Settings lists what you refused. If you're recording and the call app lets go of the microphone for 45 seconds, a notification offers to stop and write the notes. Turn the question off in Settings › General.
 - **After a call:** the strip shows progress and then "Notes ready" with Open, Copy notes and Share actions. Open shows the notes and transcript with the ask field beside them.
 - **Tasks:** actions in a note are plain bullets. "Add to tasks" on an action turns it into a tick box, for task tools that read tick boxes from your notes.
 - **Meetings window:** every meeting with its notes and transcript, with copy, share and "Ask about this meeting". "Filed in" moves a note to another project, or to any folder you choose.
@@ -41,7 +41,7 @@ Notes go to `<notes folder>/Projects/<project>/Meetings/`, to any other folder y
 
 ## Privacy
 
-- Audio and transcripts stay on your Mac. Transcription uses Apple's on-device speech engine.
+- Audio and transcripts stay on your Mac. A pre-read is kept with its recording as `preread.md`, and is sent to the model with the briefing, Jotter's reads during the call and the notes. Transcription uses Apple's on-device speech engine.
 - Transcripts are sent to a model through OpenRouter to write notes, to let Jotter join in during a call, and to answer what you ask. Dictated text is sent to tidy it (Tidy setting only). Jotter asks OpenRouter to use only providers that neither store nor train on what is sent.
 - A web look-up sends a short search query to a web search provider. Jotter writes the query without names of people, clients or projects. It searches only when you ask it to, unless you switch on "Look things up without being asked".
 - The open sheet is left out of your screen share unless you switch on "Show the open sheet when sharing your screen".
@@ -82,7 +82,8 @@ $B --live-check <recording>          # streams a saved meeting through the live 
 $B --join-check <recording> [minutes] ["question"]   # one read of the call so far, then one answer
 $B --lookup-check "<search query>"   # one web look-up with its sources
 $B --task-check <copy of a recording>   # adds and removes one action from tasks
-$B --preview-brief <project> <card|waiting|bar|whisper|keys|result|panel> <seconds>   # shows one state of the strip
+$B --preview-brief <project> <card|waiting|bar|whisper|keys|result|panel> <seconds>   # shows one state of the strip (JOTTER_PREREAD=<file> adds a pre-read)
+$B --preread-check <file>…           # the text a pre-read takes from each file
 $B --render-check <folder>           # renders the wordmark and controls to PNGs
 $B --mic-users [pid]                 # apps using the microphone now, or the app that owns a process
 $B --show-meetings | --show-settings | --show-feedback
@@ -105,6 +106,7 @@ $B --show-meetings | --show-settings | --show-feedback
 | `Live.swift` | The live transcript during a call. |
 | `Companion.swift` | Jotter's reads of the call, the ask field, look-ups and notes so far. |
 | `Keys.swift` | The right ⌘ keys. |
+| `PreRead.swift` | The pre-read: reads dropped files, messages and pasted text, and the box that shows them. |
 | `Brief.swift` | The call brief: reads a project's earlier notes, writes ticks back, matches invites to projects, writes the briefing. |
 | `ModelAccess.swift` | OpenRouter (or Equip, which was KeyBus) connection and key files. |
 | `Profile.swift` | Per-person settings: name, notes folder, calendar. |
