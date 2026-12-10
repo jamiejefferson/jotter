@@ -205,6 +205,21 @@ final class Dictation: ObservableObject {
     private var lastBeat = Date()
     private var lastReinstall = Date.distantPast
     private var watchdog: Timer?
+    /// Counts presses. Work left over from an earlier dictation (the paste after tidying) only
+    /// hides the pill and resets the state if no newer press has started since.
+    private var turn = 0
+    /// Reads the Mac's own record of whether the hold key is down, 20 times a second. macOS
+    /// sometimes stops passing key events to Jotter's monitors (38 times between 16 Nov and
+    /// 10 Dec 2026, each lasting at least 20 s before the watchdog noticed), and a press in that
+    /// gap did nothing at all. The poll takes such a press from the key state instead.
+    private var keyPoll: Timer?
+    private var polledDown = false
+    /// True when the open press came from the poll, so the poll also ends it.
+    private var pressFromPoll = false
+    /// When the monitors last reported the hold key going down.
+    private var lastMonitorDown = Date.distantPast
+    /// Logged once a launch: proof the key state shows the hold key, which a script cannot fake.
+    private var pollProven = false
 
     init() {
         guard #available(macOS 26.0, *) else {
@@ -225,6 +240,52 @@ final class Dictation: ObservableObject {
         KeyLog.write("launch: Jotter \(Updater.current), accessibility=\(trusted), key=\(holdKey.rawValue)")
         watchdog = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
             Task { @MainActor [weak self] in self?.checkMonitors() }
+        }
+        let poll = Timer(timeInterval: 0.05, repeats: true) { _ in
+            MainActor.assumeIsolated { [weak self] in self?.pollKey() }
+        }
+        poll.tolerance = 0.01
+        RunLoop.main.add(poll, forMode: .common)
+        keyPoll = poll
+    }
+
+    /// The backstop for lost key events. A press the monitors reported is left alone; one they
+    /// missed is taken from the key state after a short grace, and its release the same way.
+    /// Also spoils a hold when the Mac saw another key or a click after it began, which still
+    /// works while the monitors are deaf.
+    private func pollKey() {
+        let down = CGEventSource.flagsState(.combinedSessionState).rawValue & UInt64(holdKey.flag) != 0
+        let now = Date()
+        if let pressedAt, !spoiled {
+            let since = now.timeIntervalSince(pressedAt)
+            let typed = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+            let clicked = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+            if min(typed, clicked) < since - 0.02 { spoil() }
+        }
+        if down && !polledDown {
+            polledDown = true
+            if !pollProven {
+                pollProven = true
+                KeyLog.write("key state: the backstop saw \(holdKey.symbol) go down, so it can take presses the monitors miss")
+            }
+            let at = now
+            // The monitors normally report the press within a few milliseconds.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                // The poll can notice the press up to 50 ms after the monitors reported it.
+                guard let self, self.polledDown, self.lastMonitorDown < at.addingTimeInterval(-0.2), self.pressedAt == nil else { return }
+                KeyLog.write("missed: the Mac has \(self.holdKey.symbol) down but the key monitors did not report it; taking the press from the key state and reinstalling the monitors")
+                self.pressFromPoll = true
+                self.keyDown(shift: CGEventSource.flagsState(.combinedSessionState).contains(.maskShift))
+                self.lastReinstall = Date()
+                self.installMonitors()
+            }
+        } else if !down && polledDown {
+            polledDown = false
+            if pressFromPoll {
+                pressFromPoll = false
+                // A release the monitors already handled leaves nothing open.
+                if pressedAt != nil || swallowRelease { KeyLog.write("key up (from the key state)"); keyUp() }
+            }
         }
     }
 
@@ -318,20 +379,14 @@ final class Dictation: ObservableObject {
         switch e.type {
         case .flagsChanged where e.keyCode == holdKey.keyCode:
             if e.modifierFlags.rawValue & holdKey.flag != 0 {
-                if let lastTapAt, Date().timeIntervalSince(lastTapAt) < Self.doubleTapGap, !e.modifierFlags.contains(.shift) {
-                    // Second tap: start or stop a meeting, and don't dictate.
-                    KeyLog.write("double-tap: toggling the meeting recording")
-                    self.lastTapAt = nil
-                    swallowRelease = true
-                    NotificationCenter.default.post(name: .jotterToggleMeeting, object: nil)
-                    return
-                }
-                KeyLog.write("key down\(e.modifierFlags.contains(.shift) ? " with shift" : "") in \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"), state=\(state)")
-                press(correct: e.modifierFlags.contains(.shift))
+                lastMonitorDown = Date()
+                // A press the poll already took is the same press, reported late.
+                if pressFromPoll, pressedAt != nil || swallowRelease { return }
+                keyDown(shift: e.modifierFlags.contains(.shift))
             } else {
                 KeyLog.write("key up")
-                if swallowRelease { swallowRelease = false; return }
-                release()
+                pressFromPoll = false
+                keyUp()
             }
         case .flagsChanged where e.keyCode == 56 || e.keyCode == 60:
             // Shift with right Command turns the press into a correction, whichever goes down first.
@@ -345,6 +400,24 @@ final class Dictation: ObservableObject {
             if pressedAt != nil { spoil() }
         default: break
         }
+    }
+
+    private func keyDown(shift: Bool) {
+        if let lastTapAt, Date().timeIntervalSince(lastTapAt) < Self.doubleTapGap, !shift {
+            // Second tap: start or stop a meeting, and don't dictate.
+            KeyLog.write("double-tap: toggling the meeting recording")
+            self.lastTapAt = nil
+            swallowRelease = true
+            NotificationCenter.default.post(name: .jotterToggleMeeting, object: nil)
+            return
+        }
+        KeyLog.write("key down\(shift ? " with shift" : "") in \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"), state=\(state)")
+        press(correct: shift)
+    }
+
+    private func keyUp() {
+        if swallowRelease { swallowRelease = false; return }
+        release()
     }
 
     private func switchToCorrecting() {
@@ -372,6 +445,7 @@ final class Dictation: ObservableObject {
         }
         let at = Date()
         pressedAt = at
+        turn += 1
         spoiled = false
         correcting = correct
         targetApp = NSWorkspace.shared.frontmostApplication
@@ -423,13 +497,19 @@ final class Dictation: ObservableObject {
             return
         }
         state = .finishing
+        let mine = turn
+        // Leaves the pill and the state to a newer press that started while this one finished.
+        let done = { [weak self] in
+            guard let self, self.turn == mine else { return }
+            self.state = .ready
+            self.hud.hide()
+        }
         if correcting {
             hud.show("Correcting…")
             Task {
                 do { try await correct(heard: Vocabulary.apply(try await s.finish()), releasedAt: releasedAt) }
                 catch { message = "Correction failed: \(error.localizedDescription)" }
-                state = .ready
-                hud.hide()
+                done()
             }
             return
         }
@@ -445,7 +525,7 @@ final class Dictation: ObservableObject {
                 case .off: break
                 case .light: text = Cleanup.light(heard)
                 case .tidy where !heard.isEmpty:
-                    hud.show("Tidying…")
+                    if turn == mine { hud.show("Tidying…") }
                     do { text = try await Cleanup.tidy(heard) } catch {
                         text = Cleanup.light(heard)
                         note = error.localizedDescription
@@ -458,8 +538,7 @@ final class Dictation: ObservableObject {
             } catch {
                 message = "Dictation failed: \(error.localizedDescription)"
             }
-            state = .ready
-            hud.hide()
+            done()
         }
     }
 
@@ -648,7 +727,10 @@ final class DictationHUD {
             p.appearance = Theme.appearance
             panel = p
         }
-        guard let panel, let screen = NSScreen.main else { return }
+        // The screen with the pointer is the one being looked at. NSScreen.main follows Jotter's
+        // own key window, which can be on another display or none.
+        let mouse = NSEvent.mouseLocation
+        guard let panel, let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else { return }
         let size = panel.contentView?.fittingSize ?? NSSize(width: 160, height: 36)
         let frame = screen.visibleFrame
         panel.setFrame(NSRect(x: frame.midX - size.width / 2, y: frame.minY + 48, width: size.width, height: size.height), display: true)

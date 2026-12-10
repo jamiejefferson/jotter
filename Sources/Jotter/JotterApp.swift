@@ -60,6 +60,16 @@ enum Entry {
             }
             return
         }
+        if CommandLine.arguments.dropFirst().first == "--preread-check" {
+            // Jotter --preread-check <file>…: the text the pre-read takes from each file.
+            for path in CommandLine.arguments.dropFirst(2) {
+                switch PreRead.read(URL(fileURLWithPath: path)) {
+                case .success(let t): print("== \(path): \(t.split(whereSeparator: \.isWhitespace).count) words\n\(t.prefix(600))\n")
+                case .failure(let e): print("== \(path): \(e.message)\n")
+                }
+            }
+            return
+        }
         if SelfTest.run(CommandLine.arguments) { return }
         if Transcribe.run(CommandLine.arguments) { return }
         if LiveCheck.run(CommandLine.arguments) { return }
@@ -454,6 +464,9 @@ enum BriefCheck {
         app.setActivationPolicy(.accessory)
         let recorder = Recorder(preview: true)
         Deck.shared.recorder = recorder
+        // JOTTER_PREREAD=<file> puts a document in the pre-read. On the card it is drafted for real.
+        let prereadFile = ProcessInfo.processInfo.environment["JOTTER_PREREAD"]
+        if let prereadFile { PreRead.shared.add(urls: [URL(fileURLWithPath: prereadFile)]) }
         switch surface {
         case "review":
             // <project> here is a recording folder.
@@ -474,6 +487,12 @@ enum BriefCheck {
             if surface.hasSuffix("-transcript") { Deck.shared.model.pane = .transcript }
             recorder.previewRecording(project: project, open: surface.hasPrefix("panel"), whisper: surface == "whisper")
             if surface == "keys" { Deck.shared.model.keysHeld = true }
+            // After the project's own briefing has loaded, which would replace these.
+            if prereadFile != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                recorder.brief.previewRaise(["Who signs off the price range before the board pack goes out?",
+                                             "Which roadmap items have no cost estimate yet?",
+                                             "What happens to the March launch if the export slips?"])
+            } }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { exit(0) }
         app.run()

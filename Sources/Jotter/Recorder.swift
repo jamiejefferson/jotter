@@ -97,7 +97,12 @@ final class Recorder: ObservableObject {
         }
     }
     /// What the project's earlier notes left open, shown beside the recording.
-    let brief = BriefModel()
+    lazy var brief: BriefModel = {
+        let b = BriefModel()
+        // A pre-read dropped during the call rewrites the briefing and its questions.
+        PreRead.shared.whenChanged { [weak self, weak b] in if self?.kind == .meeting { b?.reloadSoon() } }
+        return b
+    }()
     /// The words of the call while it runs.
     let live = LiveTranscript()
     /// Jotter's side of the meeting: what it noticed and the questions the user asked it.
@@ -129,7 +134,8 @@ final class Recorder: ObservableObject {
     /// Notes from everything said so far, while the recording carries on.
     func writeNotesSoFar() {
         guard kind == .meeting, let startedAt else { return }
-        companion.writeNotesSoFar(started: startedAt, project: MeetingNotes.isFolder(project) ? "" : project, invite: inviteInfo)
+        companion.writeNotesSoFar(started: startedAt, project: MeetingNotes.isFolder(project) ? "" : project, invite: inviteInfo,
+                                  preread: PreRead.shared.text(limit: 6000))
     }
 
     /// What Jotter's reads and answers know besides the transcript.
@@ -142,8 +148,12 @@ final class Recorder: ObservableObject {
             if !about.isEmpty { parts.append("Invite description: \(about.prefix(600))") }
         }
         if let aim = brief.briefing?.aim, !aim.isEmpty { parts.append("Today's aim: \(aim)") }
+        let raise = brief.toRaise.filter { !$0.done }.map { "- \($0.text)" }
+        if !raise.isEmpty { parts.append("Questions to raise today, drafted from the pre-read and not yet ticked off:\n" + raise.joined(separator: "\n")) }
         let open = brief.questions.filter { !$0.done }.map { "- \($0.text)" }
         if !open.isEmpty { parts.append("Questions \(Profile.firstName) wants answered:\n" + open.prefix(12).joined(separator: "\n")) }
+        let pre = PreRead.shared.text(limit: 8000)
+        if !pre.isEmpty { parts.append("Pre-read \(Profile.firstName) supplied before the meeting:\n<preread>\n\(pre)\n</preread>") }
         return parts.joined(separator: "\n")
     }
     /// Vault projects, read when a recording starts.
@@ -283,6 +293,10 @@ final class Recorder: ObservableObject {
         showingResult = false
         resultTimer?.invalidate()
         if kind == .meeting {
+            PreRead.shared.attach(to: folder)
+            // The briefing was loaded before the pre-read was attached; the project's own load
+            // already reads the pre-read, so only a meeting with no project needs this.
+            if project.isEmpty && !PreRead.shared.isEmpty { brief.load(project: "", inviteTitle: invite?.title ?? "", inviteAbout: invite?.description ?? "") }
             live.start(mic: mic?.writer, call: call?.writer, startedAt: now)
             companion.begin(folder: folder,
                             transcript: { [weak self] in self?.live.text() ?? "" },
@@ -317,6 +331,7 @@ final class Recorder: ObservableObject {
         let project = self.project
         let inviteInfo = self.inviteInfo
         let questions = brief.openAdded
+        if kind == .meeting { PreRead.shared.detach() }
         Deck.shared.model.fold()
         for w in [mic?.writer, call?.writer] { w?.tap = nil }
         live.stop()
