@@ -712,11 +712,19 @@ final class DictationHUD {
         }
     }
 
-    func show(_ text: String) {
+    func show(_ text: String, rebuilt: Bool = false) {
         model.text = text
+        // A panel kept between presses can lose its place on every desktop: on 2026-12-12 the
+        // pill sat on two other Spaces and never reached the one in use. A hidden panel is
+        // thrown away and built again, so each press starts with one on the current desktop.
+        if let old = panel, !old.isVisible {
+            old.close()
+            panel = nil
+        }
         if panel == nil {
             let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 160, height: 36),
                             styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+            p.isReleasedWhenClosed = false
             p.isOpaque = false
             p.backgroundColor = .clear
             p.level = .statusBar
@@ -735,9 +743,22 @@ final class DictationHUD {
         let frame = screen.visibleFrame
         panel.setFrame(NSRect(x: frame.midX - size.width / 2, y: frame.minY + 48, width: size.width, height: size.height), display: true)
         panel.orderFrontRegardless()
+        if !panel.isOnActiveSpace {
+            KeyLog.write("pill: shown but not on the desktop in use\(rebuilt ? " even after building it again" : "; building it again")")
+            guard !rebuilt else { return }
+            panel.close()
+            self.panel = nil
+            show(text, rebuilt: true)
+        }
     }
 
     func hide() { panel?.orderOut(nil) }
+
+    /// For --pill-check: the pill window's number and whether it is on screen on the desktop in use.
+    var report: String {
+        guard let panel else { return "no pill" }
+        return "window \(panel.windowNumber), visible=\(panel.isVisible), on the desktop in use=\(panel.isOnActiveSpace), frame=\(panel.frame)"
+    }
 }
 
 // MARK: - Vocabulary
