@@ -24,6 +24,31 @@ enum Entry {
             }
             return
         }
+        if CommandLine.arguments.dropFirst().first == "--pill-check" {
+            // Jotter --pill-check: shows and hides the dictation pill three times, as three presses
+            // would, and prints whether each one landed on the desktop in use.
+            MainActor.assumeIsolated {
+                let app = NSApplication.shared
+                app.setActivationPolicy(.accessory)
+                let hud = DictationHUD()
+                var round = 0
+                @MainActor func next() {
+                    round += 1
+                    guard round <= 3 else { exit(0) }
+                    hud.show("Listening…")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        MainActor.assumeIsolated {
+                            print("press \(round): \(hud.report)")
+                            hud.hide()
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { next() } }
+                    }
+                }
+                DispatchQueue.main.async { MainActor.assumeIsolated { next() } }
+                app.run()
+            }
+            return
+        }
         if CommandLine.arguments.dropFirst().first == "--render-check", CommandLine.arguments.count > 2 {
             // Renders the wordmark and controls to PNGs for a visual check.
             MainActor.assumeIsolated { RenderCheck.run(to: URL(fileURLWithPath: CommandLine.arguments[2])) }
