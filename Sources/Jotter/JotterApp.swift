@@ -346,7 +346,7 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 StatusPill(text: "Saved", style: .solid)
-                Text("\(s.kind == .meeting ? "Meeting" : "Note") · \(Recorder.clock(s.seconds))").font(Theme.note)
+                Text("\(s.kind == .meeting ? "Meeting" : "Note") · \(Recorder.clock(s.seconds))").font(Theme.note).foregroundStyle(Theme.body)
                 Spacer()
                 Button("Show") { r.reveal(s.folder) }.buttonStyle(QuietButtonStyle())
             }

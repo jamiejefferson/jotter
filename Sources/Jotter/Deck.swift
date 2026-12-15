@@ -467,7 +467,7 @@ struct DeckView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(w.kind.label).font(Theme.font(12, .semibold)).foregroundStyle(Theme.accentText).fixedSize()
-                Text(w.line).font(Theme.note).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Text(w.line).font(Theme.note).foregroundStyle(Theme.body).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -677,7 +677,7 @@ struct BriefPane: View {
 
     private func section(_ title: String, _ left: Int) -> some View {
         HStack {
-            Text(title).font(Theme.font(12, .semibold)).foregroundStyle(Theme.muted)
+            Text(title).font(Theme.font(12, .semibold)).foregroundStyle(Theme.ink)
             Spacer()
             if left > 0 { Text("\(left) left").font(Theme.small).foregroundStyle(Theme.muted) }
         }
@@ -795,7 +795,7 @@ struct NotesBody: View {
     }
 
     private func head(_ title: String) -> some View {
-        Text(title).font(Theme.font(12, .semibold)).foregroundStyle(Theme.muted).padding(.top, 18)
+        Text(title).font(Theme.font(12, .semibold)).foregroundStyle(Theme.ink).padding(.top, 18)
     }
 
     @ViewBuilder private func list(_ title: String?, _ items: [String]) -> some View {
@@ -859,7 +859,7 @@ struct NotesPane: View {
 
     private func header(_ title: String, @ViewBuilder _ actions: () -> some View) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(Theme.font(12, .semibold)).foregroundStyle(Theme.muted)
+            Text(title).font(Theme.font(12, .semibold)).foregroundStyle(Theme.ink)
             Spacer()
             actions()
         }
@@ -947,7 +947,7 @@ struct TranscriptPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(review ? "Transcript" : "Transcript so far").font(Theme.font(12, .semibold)).foregroundStyle(Theme.muted)
+                Text(review ? "Transcript" : "Transcript so far").font(Theme.font(12, .semibold)).foregroundStyle(Theme.ink)
                 Spacer()
                 Button("Copy") { Clipboard.copy(live.text().replacingOccurrences(of: "**", with: "")) }.buttonStyle(PillButtonStyle(small: true))
                     .disabled(live.lines.isEmpty)
@@ -1004,7 +1004,7 @@ struct JotterSide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("From Jotter").font(Theme.font(12, .semibold)).foregroundStyle(Theme.muted)
+                Text("From Jotter").font(Theme.font(12, .semibold)).foregroundStyle(Theme.ink)
                 Spacer()
                 Text(status).font(Theme.small).foregroundStyle(Theme.muted)
                 if !review && ModelAccess.route() != nil {
@@ -1094,8 +1094,8 @@ struct RemarkRow: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text(remark.kind.label).font(Theme.font(12, .semibold))
-                        .foregroundStyle(boxed ? Theme.accentText : Theme.muted).frame(width: 82, alignment: .leading)
-                    Text(remark.line).font(Theme.note).foregroundStyle(Theme.ink)
+                        .foregroundStyle(Theme.ink).frame(width: 82, alignment: .leading)
+                    Text(remark.line).font(Theme.note).foregroundStyle(Theme.body)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     if !boxed {

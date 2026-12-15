@@ -21,6 +21,13 @@ enum Theme {
     static let dot = accent
     static let redText = ink                   // small text that needs attention is ink, with a dot beside it (the red is 4.27:1 on the ground)
     static let accentText = ink                // small text that asks for a choice is ink; the system has one red and no tints
+    /// EQTR OS secondary colours (2026-12-15). They support the red and never replace it. Use one only
+    /// where a design calls for it. On this dark ground lime, coral and blue can carry text and marks;
+    /// green is a fill only, under white text. Text on a blue fill is ink.
+    static let secondaryGreen = Color(hex: 0x426900)
+    static let secondaryBlue = Color(hex: 0x018AEF)
+    static let secondaryCoral = Color(hex: 0xFF7385)
+    static let secondaryLime = Color(hex: 0xA5F16E)
     /// Quiet fills and hairlines for buttons, fields and pills.
     static let subtleFill = Color.white.opacity(0.06)
     static let subtleLine = Color.white.opacity(0.10)
