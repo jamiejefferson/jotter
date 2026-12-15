@@ -162,7 +162,7 @@ struct MeetingsView: View {
                 Rectangle().fill(Theme.rule).frame(width: 1)
                 Group {
                     if let item = m.selected { Detail(item: item).environmentObject(m) } else {
-                        Text("No meetings yet. Double-tap \(HoldKey.current.symbol) to record one.").font(Theme.text).foregroundStyle(Theme.muted)
+                        Text("No meetings yet. Double-tap \(HoldKey.current.symbol) to record one.").font(Theme.copy(14)).foregroundStyle(Theme.muted)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -186,11 +186,11 @@ struct MeetingsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.title).font(Theme.font(14, on ? .semibold : .medium)).foregroundStyle(Theme.ink)
                                 .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            Text("\(Self.when(item.started)) · \(Recorder.clock(item.seconds))").font(Theme.meta).foregroundStyle(Theme.muted)
+                            Text("\(Self.when(item.started)) · \(Recorder.clock(item.seconds))").font(Theme.small).foregroundStyle(Theme.muted)
                             HStack(spacing: 6) {
                                 if item.project == MeetingNotes.needsFiling || item.project.isEmpty { Dot() }
                                 Text(item.project.isEmpty ? (item.hasNotes ? "Not filed" : "No notes yet") : MeetingNotes.label(item.project))
-                                    .font(Theme.meta).foregroundStyle(item.project == MeetingNotes.needsFiling || item.project.isEmpty ? Theme.redText : Theme.body)
+                                    .font(Theme.small).foregroundStyle(item.project == MeetingNotes.needsFiling || item.project.isEmpty ? Theme.redText : Theme.body)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,8 +227,8 @@ struct MeetingsView: View {
                         Spacer()
                     }
                     .overlay(alignment: .bottom) { Rectangle().fill(Theme.rule).frame(height: 1) }
-                    if let b = m.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(b).font(Theme.secondary).foregroundStyle(Theme.body) } }
-                    if let p = m.problem { Text(p).font(Theme.secondary).foregroundStyle(Theme.redText) }
+                    if let b = m.busy { HStack(spacing: 8) { ProgressView().controlSize(.small); Text(b).font(Theme.note).foregroundStyle(Theme.body) } }
+                    if let p = m.problem { Text(p).font(Theme.note).foregroundStyle(Theme.redText) }
                     VStack(alignment: .leading, spacing: 14) {
                         if m.showTranscript { transcript } else { notes }
                     }
@@ -246,7 +246,7 @@ struct MeetingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(item.title).font(Theme.h1).tracking(-1.4).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
-                    Text("\(MeetingsView.when(item.started)) · \(Recorder.clock(item.seconds))").font(Theme.secondary).foregroundStyle(Theme.muted)
+                    Text("\(MeetingsView.when(item.started)) · \(Recorder.clock(item.seconds))").font(Theme.note).foregroundStyle(Theme.muted)
                     if let invite = invite { StatusPill(text: invite, style: .outline).lineLimit(1).truncationMode(.tail) }
                 }
             }
@@ -279,7 +279,7 @@ struct MeetingsView: View {
                     Button("Show recording") { NSWorkspace.shared.activateFileViewerSelecting([item.id]) }.buttonStyle(PillButtonStyle(small: true)).fixedSize()
                 }
                 if item.project == MeetingNotes.needsFiling, let suggested {
-                    Text("Suggested project: \(suggested)").font(Theme.meta).foregroundStyle(Theme.muted)
+                    Text("Suggested project: \(suggested)").font(Theme.small).foregroundStyle(Theme.muted)
                 }
                 if item.hasNotes || item.hasTranscript {
                     HStack(spacing: 8) {
@@ -377,7 +377,7 @@ struct MeetingsView: View {
             }
             return VStack(alignment: .leading, spacing: 4) {
                 Text(a["headline"] as? String ?? "").font(Theme.font(14, .semibold))
-                Text(a["text"] as? String ?? "").font(Theme.secondary).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
+                Text(a["text"] as? String ?? "").font(Theme.note).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     StatusPill(text: who, style: mine ? .accent : who == "To be attributed" ? .dashed : .outline)
                     if let due = a["due"] as? String, !due.isEmpty { StatusPill(text: "due \(due)", style: .solid) }
@@ -415,7 +415,7 @@ struct MeetingsView: View {
             if lines.isEmpty { Text("No transcript yet.").foregroundStyle(Theme.muted) }
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                    Text((try? AttributedString(markdown: l)) ?? AttributedString(l)).font(Theme.secondary).foregroundStyle(Theme.body)
+                    Text((try? AttributedString(markdown: l)) ?? AttributedString(l)).font(Theme.note).foregroundStyle(Theme.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

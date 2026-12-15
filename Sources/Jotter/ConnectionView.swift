@@ -44,12 +44,12 @@ struct ConnectionSection: View {
                 Text("Connection").font(Theme.h2).tracking(-0.6)
                 Spacer()
                 if let r = c.route {
-                    HStack(spacing: 6) { Dot(color: Theme.muted); Text(r.name).font(Theme.meta).foregroundStyle(Theme.muted) }
+                    HStack(spacing: 6) { Dot(color: Theme.muted); Text(r.name).font(Theme.small).foregroundStyle(Theme.muted) }
                 } else {
-                    HStack(spacing: 6) { Dot(); Text("Not connected").font(Theme.meta).foregroundStyle(Theme.muted) }
+                    HStack(spacing: 6) { Dot(); Text("Not connected").font(Theme.small).foregroundStyle(Theme.muted) }
                 }
             }
-            Text(summary).font(Theme.secondary).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
+            Text(summary).font(Theme.note).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
 
             if c.entering {
                 SecureField("sk-or-…", text: $c.draft)
@@ -78,7 +78,7 @@ struct ConnectionSection: View {
                     }
                 }
             }
-            if let p = c.problem { Text(p).font(Theme.secondary).foregroundStyle(Theme.redText).fixedSize(horizontal: false, vertical: true) }
+            if let p = c.problem { Text(p).font(Theme.note).foregroundStyle(Theme.redText).fixedSize(horizontal: false, vertical: true) }
         }
     }
 

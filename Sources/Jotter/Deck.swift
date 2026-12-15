@@ -338,7 +338,7 @@ struct DeckView: View {
                 words
                 if sheet {
                     Spacer(minLength: 8)
-                    Text(r.meetingTitle).font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(1).allowsHitTesting(false)
+                    Text(r.meetingTitle).font(Theme.small).foregroundStyle(Theme.muted).lineLimit(1).allowsHitTesting(false)
                     divider.allowsHitTesting(false)
                 } else if r.project.isEmpty {
                     ProjectButton(project: "", urge: true) { r.chooseProject() }
@@ -438,12 +438,12 @@ struct DeckView: View {
         } else if let last = r.last, let note = last.note {
             Dot(color: Theme.accent).allowsHitTesting(false)
             Text("Notes ready").font(Theme.font(13, .semibold)).foregroundStyle(Theme.ink).allowsHitTesting(false)
-            Text(Self.filed(note)).font(Theme.font(13)).foregroundStyle(Theme.muted).lineLimit(1).allowsHitTesting(false)
+            Text(Self.filed(note)).font(Theme.note).foregroundStyle(Theme.muted).lineLimit(1).allowsHitTesting(false)
             Button("Open") { r.viewResult() }.buttonStyle(PillButtonStyle(primary: true, small: true))
             Button("Copy notes") { Clipboard.copy(MeetingNotes.plain(Self.notes(last.folder))) }.buttonStyle(PillButtonStyle(small: true))
             ShareLink(item: MeetingNotes.actionsText(Self.notes(last.folder))) { Text("Share actions") }.buttonStyle(PillButtonStyle(small: true)).fixedSize()
         } else {
-            Text(r.last?.warning ?? "Saved, with no notes.").font(Theme.font(13)).foregroundStyle(Theme.body)
+            Text(r.last?.warning ?? "Saved, with no notes.").font(Theme.note).foregroundStyle(Theme.body)
                 .lineLimit(1).frame(maxWidth: 320, alignment: .leading).allowsHitTesting(false)
             Button("Open") { r.viewResult() }.buttonStyle(PillButtonStyle(small: true))
         }
@@ -467,7 +467,7 @@ struct DeckView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(w.kind.label).font(Theme.font(12, .semibold)).foregroundStyle(Theme.accentText).fixedSize()
-                Text(w.line).font(Theme.font(13)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Text(w.line).font(Theme.note).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -540,13 +540,13 @@ struct KeysLine: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text("right ⌘ with").font(Theme.font(11)).foregroundStyle(Theme.muted)
+            Text("right ⌘ with").font(Theme.copy(11)).foregroundStyle(Theme.muted)
             ForEach(keys, id: \.0) { k in
                 HStack(spacing: 5) {
                     Text(k.0).font(Theme.font(11, .semibold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Theme.subtleOn))
-                    Text(k.1).font(Theme.font(11)).foregroundStyle(Theme.body)
+                    Text(k.1).font(Theme.copy(11)).foregroundStyle(Theme.body)
                 }
             }
             Spacer(minLength: 0)
@@ -573,23 +573,23 @@ struct AskingTray: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(context).font(Theme.font(14, .medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             if !c.people.isEmpty {
-                Text(c.people).font(Theme.font(12)).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                Text(c.people).font(Theme.small).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             }
             if !c.about.isEmpty {
-                Text(c.about).font(Theme.font(12)).foregroundStyle(Theme.muted).lineLimit(3)
+                Text(c.about).font(Theme.small).foregroundStyle(Theme.muted).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             }
             HStack {
                 ProjectButton(project: c.project, size: 13) { c.chooseProject() }
                 Spacer()
-                if c.matched { Text("matched from the invite").font(Theme.font(11)).foregroundStyle(Theme.muted) }
+                if c.matched { Text("matched from the invite").font(Theme.copy(11)).foregroundStyle(Theme.muted) }
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(Capsule().fill(Theme.subtleFill))
             .overlay(Capsule().strokeBorder(Theme.subtleLine))
             .padding(.top, 14)
             if !c.summary.isEmpty {
-                Text(c.summary).font(Theme.font(13, .light)).foregroundStyle(Theme.body)
+                Text(c.summary).font(Theme.note).foregroundStyle(Theme.body)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
             PreReadBox(status: c.prereadStatus).padding(.top, 16)
@@ -640,10 +640,10 @@ struct BriefPane: View {
                 HStack(alignment: .firstTextBaseline) {
                     ProjectButton(project: r.project, urge: true, size: 15) { r.chooseProject() }
                     Spacer()
-                    if let d = b.lastMet { Text("Last met \(Self.day(d))").font(Theme.font(12)).foregroundStyle(Theme.muted) }
+                    if let d = b.lastMet { Text("Last met \(Self.day(d))").font(Theme.small).foregroundStyle(Theme.muted) }
                 }
                 if !r.people.isEmpty {
-                    Text(r.people).font(Theme.font(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                    Text(r.people).font(Theme.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                 }
                 briefing.padding(.top, 14)
                 if !b.toRaise.isEmpty {
@@ -679,7 +679,7 @@ struct BriefPane: View {
         HStack {
             Text(title).font(Theme.font(12, .semibold)).foregroundStyle(Theme.muted)
             Spacer()
-            if left > 0 { Text("\(left) left").font(Theme.font(12)).foregroundStyle(Theme.muted) }
+            if left > 0 { Text("\(left) left").font(Theme.small).foregroundStyle(Theme.muted) }
         }
         .padding(.top, 20)
     }
@@ -693,20 +693,20 @@ struct BriefPane: View {
                 ForEach(br.points, id: \.self) { p in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("–").foregroundStyle(Theme.muted).frame(width: 18)
-                        Text(p).font(Theme.font(13, .light)).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
+                        Text(p).font(Theme.note).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         } else if b.writingBriefing {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 14, height: 14)
-                Text("Writing the briefing…").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                Text("Writing the briefing…").font(Theme.small).foregroundStyle(Theme.muted)
             }
         } else if r.project.isEmpty && pre.isEmpty {
-            Text("Choose a project and Jotter shows what its earlier notes left open.").font(Theme.font(13, .light)).foregroundStyle(Theme.muted)
+            Text("Choose a project and Jotter shows what its earlier notes left open.").font(Theme.note).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         } else if !b.hasNotes && pre.isEmpty {
-            Text("No earlier notes for this project yet.").font(Theme.font(13, .light)).foregroundStyle(Theme.muted)
+            Text("No earlier notes for this project yet.").font(Theme.note).foregroundStyle(Theme.muted)
         }
     }
 
@@ -745,7 +745,7 @@ struct BriefRow: View {
                         if !item.done && item.kind == .action {
                             (Text(item.owner.isEmpty ? "" : "\(item.owner) · ").foregroundColor(Theme.muted)
                                 + Text(item.due).foregroundColor(item.overdue ? Theme.accentText : Theme.muted))
-                                .font(Theme.font(12))
+                                .font(Theme.small)
                         }
                     }
                     Spacer(minLength: 0)
@@ -804,7 +804,7 @@ struct NotesBody: View {
             ForEach(items, id: \.self) { i in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("–").foregroundStyle(Theme.muted)
-                    Text((try? AttributedString(markdown: i)) ?? AttributedString(i)).font(Theme.font(13, .light)).foregroundStyle(Theme.body)
+                    Text((try? AttributedString(markdown: i)) ?? AttributedString(i)).font(Theme.note).foregroundStyle(Theme.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 8)
@@ -825,9 +825,9 @@ struct NotesBody: View {
         let task = a["task"] as? Bool == true
         return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                (Text(headline).font(Theme.font(13, .medium)).foregroundColor(Theme.ink) + Text("  \(text)").font(Theme.font(13, .light)).foregroundColor(Theme.body))
+                (Text(headline).font(Theme.font(13, .medium)).foregroundColor(Theme.ink) + Text("  \(text)").font(Theme.note).foregroundColor(Theme.body))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(meta).font(Theme.font(12)).foregroundStyle(a["attribution"] as? String == "me" ? Theme.accentText : Theme.muted)
+                Text(meta).font(Theme.small).foregroundStyle(a["attribution"] as? String == "me" ? Theme.accentText : Theme.muted)
             }
             Spacer(minLength: 0)
             if let setTask {
@@ -871,7 +871,7 @@ struct NotesPane: View {
             header("Notes so far") { EmptyView() }
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 14, height: 14)
-                Text("Writing notes from what has been said. The recording carries on.").font(Theme.font(13, .light)).foregroundStyle(Theme.body)
+                Text("Writing notes from what has been said. The recording carries on.").font(Theme.note).foregroundStyle(Theme.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else if let notes = jot.notesSoFar {
@@ -882,22 +882,22 @@ struct NotesPane: View {
             NotesBody(notes: notes)
             Rectangle().fill(Theme.rule).frame(height: 1).padding(.top, 18)
             Text("Still recording. The notes written when you stop cover the whole meeting and replace these.")
-                .font(Theme.font(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+                .font(Theme.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         } else {
             header("Notes so far") { EmptyView() }
             Text("Jotter can write notes from everything said up to now. The recording carries on, and the notes written when you stop cover the whole meeting.")
-                .font(Theme.font(13, .light)).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
+                .font(Theme.note).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
             Button("Write notes so far") { r.writeNotesSoFar() }.buttonStyle(PillButtonStyle(primary: true)).padding(.top, 14)
         }
         if let p = jot.problem {
-            Text(p).font(Theme.font(12)).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+            Text(p).font(Theme.small).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
     }
 
     @ViewBuilder private var finished: some View {
         if m.reviewNotes.isEmpty {
             header("Notes") { EmptyView() }
-            Text("No notes were written for this meeting. The Meetings window can write them.").font(Theme.font(13, .light)).foregroundStyle(Theme.body)
+            Text("No notes were written for this meeting. The Meetings window can write them.").font(Theme.note).foregroundStyle(Theme.body)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Open Meetings") { if let f = m.review { MeetingsWindow.shared.show(meeting: f) } }.buttonStyle(PillButtonStyle(small: true)).padding(.top, 12)
         } else {
@@ -913,7 +913,7 @@ struct NotesPane: View {
             }
             .padding(.bottom, m.reviewProblem == nil ? 14 : 4)
             if let problem = m.reviewProblem {
-                Text(problem).font(Theme.font(12)).foregroundStyle(Theme.redText).fixedSize(horizontal: false, vertical: true).padding(.bottom, 14)
+                Text(problem).font(Theme.small).foregroundStyle(Theme.redText).fixedSize(horizontal: false, vertical: true).padding(.bottom, 14)
             }
             NotesBody(notes: m.reviewNotes) { headline, text, on in
                 guard let f = m.review else { return }
@@ -958,10 +958,10 @@ struct TranscriptPane: View {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         if let p = live.problem {
                             Text("\(p) The recording is not affected, and the full transcript is written when you stop.")
-                                .font(Theme.font(12)).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true)
+                                .font(Theme.small).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true)
                         } else if live.lines.isEmpty {
                             Text(review ? "No transcript for this meeting." : "Words appear here a few seconds after they are said.")
-                                .font(Theme.font(13, .light)).foregroundStyle(Theme.muted)
+                                .font(Theme.note).foregroundStyle(Theme.muted)
                         }
                         ForEach(live.lines) { l in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -970,7 +970,7 @@ struct TranscriptPane: View {
                                     Text(Transcribe.clock(l.start)).font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.muted)
                                 }
                                 .frame(width: 40, alignment: .leading)
-                                Text(l.text).font(Theme.font(13, .light)).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
+                                Text(l.text).font(Theme.note).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .id(l.id)
@@ -1006,7 +1006,7 @@ struct JotterSide: View {
             HStack(spacing: 8) {
                 Text("From Jotter").font(Theme.font(12, .semibold)).foregroundStyle(Theme.muted)
                 Spacer()
-                Text(status).font(Theme.font(12)).foregroundStyle(Theme.muted)
+                Text(status).font(Theme.small).foregroundStyle(Theme.muted)
                 if !review && ModelAccess.route() != nil {
                     Button { Task { await jot.read() } } label: {
                         Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.body)
@@ -1019,7 +1019,7 @@ struct JotterSide: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     if jot.remarks.isEmpty {
-                        Text(empty).font(Theme.font(13, .light)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(empty).font(Theme.note).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 18).padding(.top, 6)
                     }
                     ForEach(jot.remarks) { remark in
@@ -1095,7 +1095,7 @@ struct RemarkRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text(remark.kind.label).font(Theme.font(12, .semibold))
                         .foregroundStyle(boxed ? Theme.accentText : Theme.muted).frame(width: 82, alignment: .leading)
-                    Text(remark.line).font(Theme.font(13, boxed ? .regular : .light)).foregroundStyle(Theme.ink)
+                    Text(remark.line).font(Theme.note).foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     if !boxed {
@@ -1119,12 +1119,12 @@ struct RemarkRow: View {
             if remark.pending {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 14, height: 14)
-                    Text("Reading the transcript…").font(Theme.font(12)).foregroundStyle(Theme.muted)
+                    Text("Reading the transcript…").font(Theme.small).foregroundStyle(Theme.muted)
                 }
             }
             if !remark.more.isEmpty {
                 Text((try? AttributedString(markdown: remark.more, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(remark.more))
-                    .font(Theme.font(13, .light)).foregroundStyle(Theme.body)
+                    .font(Theme.note).foregroundStyle(Theme.body)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             ForEach(remark.sources, id: \.self) { s in
@@ -1134,7 +1134,7 @@ struct RemarkRow: View {
                     }
                 }
             }
-            if remark.kind != .youAsked { Text("at \(Recorder.clock(remark.at))").font(Theme.font(11)).monospacedDigit().foregroundStyle(Theme.muted) }
+            if remark.kind != .youAsked { Text("at \(Recorder.clock(remark.at))").font(Theme.copy(11)).monospacedDigit().foregroundStyle(Theme.muted) }
             HStack(spacing: 8) {
                 if !review && (remark.kind == .ask || remark.kind == .open) {
                     Button("Add to questions") {
