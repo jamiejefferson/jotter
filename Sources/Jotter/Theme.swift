@@ -46,6 +46,13 @@ enum Theme {
     /// Checked by family, which the bundled static files and an installed copy both provide.
     private static let hasGeist = NSFontManager.shared.availableFontFamilies.contains("Geist")
 
+    /// Optima, which every Mac ships, for small copy: descriptions, notes, meeting details, status
+    /// lines and transcripts. Geist keeps titles and everything pressed or typed into, as in the
+    /// EQTR OS standard Catalog holds. Optima has two weights, 400 and 700.
+    static func copy(_ size: CGFloat, bold: Bool = false) -> Font {
+        .custom(bold ? "Optima-Bold" : "Optima-Regular", size: size)
+    }
+
     // Type scale from Canon's style sheet.
     static let h1 = font(28, .medium)          // Canon h1 is 40px; scaled for a window
     static let h2 = font(17, .semibold)
@@ -54,6 +61,8 @@ enum Theme {
     static let secondary = font(13, .light)
     static let meta = font(12)
     static let kind = font(12, .semibold)
+    static let note = copy(13)     // copy at the secondary size
+    static let small = copy(12)    // copy at the meta size
 
     /// Dark only, so system controls (menus, checkboxes, fields) match the palette.
     static let appearance = NSAppearance(named: .darkAqua)
@@ -171,6 +180,6 @@ struct KeyHints: View {
             .help("Change the key in the Jotter menu-bar panel.")
     }
 
-    private func word(_ s: String) -> Text { Text(s).foregroundColor(Theme.muted) }
+    private func word(_ s: String) -> Text { Text(s).font(Theme.small).foregroundColor(Theme.muted) }
     private func keys(_ s: String) -> Text { Text(s).font(Theme.font(12, .medium)).foregroundColor(Theme.ink) }
 }

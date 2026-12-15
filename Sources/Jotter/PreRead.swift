@@ -288,13 +288,13 @@ struct PreReadBox: View {
                 if p.reading > 0 {
                     ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 12, height: 12)
                 } else if !p.isEmpty {
-                    Text("\(p.words.formatted()) words").font(Theme.font(11)).foregroundStyle(Theme.muted)
+                    Text("\(p.words.formatted()) words").font(Theme.copy(11)).foregroundStyle(Theme.muted)
                 }
             }
             ForEach(p.items) { item in
                 HStack(spacing: 8) {
                     Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(Theme.muted).frame(width: 16)
-                    Text(item.name).font(Theme.font(13)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
+                    Text(item.name).font(Theme.note).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 4)
                     Button { p.remove(item) } label: {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
@@ -323,9 +323,9 @@ struct PreReadBox: View {
                                                                     style: StrokeStyle(lineWidth: 1, dash: p.isEmpty && !p.targeted ? [4, 3] : [])))
             .padding(.top, 8)
             if let problem = p.problem {
-                Text(problem).font(Theme.font(12)).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                Text(problem).font(Theme.small).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             } else if !status.isEmpty {
-                Text(status).font(Theme.font(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                Text(status).font(Theme.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             }
         }
     }

@@ -189,7 +189,7 @@ struct PanelView: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text(r.saving ? "Saving…" : r.transcribing ? "Transcribing on this Mac…" : "Writing notes…")
-                            .font(Theme.secondary).foregroundStyle(Theme.body)
+                            .font(Theme.note).foregroundStyle(Theme.body)
                     }
                 }
                 if let m = r.message { warning(m) }
@@ -231,10 +231,10 @@ struct PanelView: View {
                     .buttonStyle(PillButtonStyle(primary: true, small: true)).disabled(u.updating)
             }
             if !release.notes.isEmpty {
-                Text(release.notes).font(Theme.meta).foregroundStyle(Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(release.notes).font(Theme.small).foregroundStyle(Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
-            if let p = u.problem { Text(p).font(Theme.meta).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true) }
-            Text("You're on \(Updater.current). Jotter closes and reopens in a few seconds.").font(Theme.meta).foregroundStyle(Theme.muted)
+            if let p = u.problem { Text(p).font(Theme.small).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true) }
+            Text("You're on \(Updater.current). Jotter closes and reopens in a few seconds.").font(Theme.small).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 24).padding(.vertical, 16)
         .background(Theme.zone)
@@ -242,14 +242,14 @@ struct PanelView: View {
     }
 
     private func warning(_ text: String) -> some View {
-        Text(text).font(Theme.secondary).foregroundStyle(Theme.redText).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(Theme.note).foregroundStyle(Theme.redText).fixedSize(horizontal: false, vertical: true)
     }
 
     private func sectionHead(_ title: String, _ status: String? = nil) -> some View {
         HStack {
             Text(title).font(Theme.h2).tracking(-0.6)
             Spacer()
-            if let status { Text(status).font(Theme.meta).foregroundStyle(Theme.muted) }
+            if let status { Text(status).font(Theme.small).foregroundStyle(Theme.muted) }
         }
     }
 
@@ -263,10 +263,10 @@ struct PanelView: View {
             }
             if !d.lastText.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\u{201C}\(d.lastText)\u{201D}").font(Theme.secondary).foregroundStyle(Theme.body).lineLimit(3)
+                    Text("\u{201C}\(d.lastText)\u{201D}").font(Theme.note).foregroundStyle(Theme.body).lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                     if let delay = d.lastDelay {
-                        Text(String(format: "Pasted %.1f s after you let go", delay)).font(Theme.meta).foregroundStyle(Theme.muted)
+                        Text(String(format: "Pasted %.1f s after you let go", delay)).font(Theme.small).foregroundStyle(Theme.muted)
                     }
                 }
                 .padding(.leading, 12)
@@ -282,7 +282,7 @@ struct PanelView: View {
     private func keyLine(_ key: String, _ what: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(key).font(Theme.font(12, .semibold)).frame(width: 118, alignment: .leading)
-            Text(what).font(Theme.secondary).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
+            Text(what).font(Theme.note).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -299,7 +299,7 @@ struct PanelView: View {
             }
             .buttonStyle(PillButtonStyle())
             .disabled(r.saving)
-            Text("Meetings: double-tap \(d.holdKey.symbol) or ⌃⌥⌘J. Notes: ⌃⌥⌘N.").font(Theme.meta).foregroundStyle(Theme.muted)
+            Text("Meetings: double-tap \(d.holdKey.symbol) or ⌃⌥⌘J. Notes: ⌃⌥⌘N.").font(Theme.small).foregroundStyle(Theme.muted)
         }
     }
 
@@ -316,7 +316,7 @@ struct PanelView: View {
                 LevelRow(title: "Call audio", level: r.callLevel)
                 if !r.callHeard && r.elapsed > 10 {
                     Text("No call audio yet. If the call is playing, allow Jotter under Screen & System Audio Recording.")
-                        .font(Theme.meta).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(Theme.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Button("Open settings") { r.openAudioCaptureSettings() }.buttonStyle(QuietButtonStyle())
                 }
             }
@@ -346,7 +346,7 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 StatusPill(text: "Saved", style: .solid)
-                Text("\(s.kind == .meeting ? "Meeting" : "Note") · \(Recorder.clock(s.seconds))").font(Theme.secondary)
+                Text("\(s.kind == .meeting ? "Meeting" : "Note") · \(Recorder.clock(s.seconds))").font(Theme.note)
                 Spacer()
                 Button("Show") { r.reveal(s.folder) }.buttonStyle(QuietButtonStyle())
             }
@@ -355,7 +355,7 @@ struct PanelView: View {
             } else if let t = s.transcript {
                 Button("Open transcript") { r.open(t) }.buttonStyle(PillButtonStyle(small: true))
             }
-            if let w = s.warning { Text(w).font(Theme.meta).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+            if let w = s.warning { Text(w).font(Theme.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
         }
         .card(padding: 14)
     }
@@ -410,9 +410,9 @@ enum RenderCheck {
             HStack(spacing: 6) {
                 StatusPill(text: "Saved", style: .solid); StatusPill(text: "You", style: .accent)
                 StatusPill(text: "Grant", style: .outline); StatusPill(text: "suggested", style: .dashed)
-                Dot(); Text("Needs filing").font(Theme.meta).foregroundStyle(Theme.redText)
+                Dot(); Text("Needs filing").font(Theme.small).foregroundStyle(Theme.redText)
             }
-            Text("Card text in body grey").font(Theme.secondary).foregroundStyle(Theme.body).card()
+            Text("Card text in body grey").font(Theme.note).foregroundStyle(Theme.body).card()
             ConnectionSection().frame(width: 312)
             KeyHints()
         }

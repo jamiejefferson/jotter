@@ -25,7 +25,7 @@ struct SettingsView: View {
                 }
                 section("Notes folder") {
                     Text(p.folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        .font(Theme.secondary).foregroundStyle(Theme.body).textSelection(.enabled)
+                        .font(Theme.note).foregroundStyle(Theme.body).textSelection(.enabled)
                     HStack(spacing: 8) {
                         Button("Change…") { chooseFolder() }.buttonStyle(PillButtonStyle(small: true))
                         Button("Show in Finder") { NSWorkspace.shared.open(p.folder) }.buttonStyle(PillButtonStyle(small: true))
@@ -115,14 +115,14 @@ struct SettingsView: View {
 
     private func refusal(_ title: String, again: @escaping () -> Void) -> some View {
         HStack {
-            Text(title).font(Theme.secondary).foregroundStyle(Theme.body).lineLimit(1)
+            Text(title).font(Theme.note).foregroundStyle(Theme.body).lineLimit(1)
             Spacer()
             Button("Ask again", action: again).buttonStyle(PillButtonStyle(small: true))
         }
     }
 
     private func label(_ s: String) -> some View { Text(s).font(Theme.kind).foregroundStyle(Theme.muted) }
-    private func hint(_ s: String) -> some View { Text(s).font(Theme.meta).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+    private func hint(_ s: String) -> some View { Text(s).font(Theme.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
 
     private func field(_ title: String, text: Binding<String>, hint h: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -204,7 +204,7 @@ struct FeedbackView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Send feedback").font(Theme.h2).tracking(-0.6)
             Text("Tell us what's broken, confusing or missing. It goes straight to the people building Jotter.")
-                .font(Theme.secondary).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
+                .font(Theme.note).foregroundStyle(Theme.body).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 ForEach([("feedback", "Feedback"), ("bug", "Something's broken"), ("idea", "Idea")], id: \.0) { k, l in
                     Button(l) { f.kind = k }.buttonStyle(SegmentStyle(on: f.kind == k))
@@ -217,14 +217,14 @@ struct FeedbackView: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.subtleLine))
             Toggle("Include my name (\(Profile.name))", isOn: $f.includeName).toggleStyle(.checkbox).font(Theme.secondary)
             HStack {
-                if let r = f.result { Text(r).font(Theme.secondary).foregroundStyle(Theme.body) }
+                if let r = f.result { Text(r).font(Theme.note).foregroundStyle(Theme.body) }
                 Spacer()
                 Button(f.sending ? "Sending…" : "Send") { f.send() }
                     .buttonStyle(PillButtonStyle(primary: true))
                     .disabled(f.sending || f.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             Text("Only what you type here is sent, with Jotter's version and your macOS version. Never recordings or notes.")
-                .font(Theme.meta).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(Theme.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(32)
         .font(Theme.text)
