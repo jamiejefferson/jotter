@@ -121,7 +121,7 @@ struct SettingsView: View {
         }
     }
 
-    private func label(_ s: String) -> some View { Text(s).font(Theme.kind).foregroundStyle(Theme.muted) }
+    private func label(_ s: String) -> some View { Text(s).font(Theme.kind).foregroundStyle(Theme.ink) }
     private func hint(_ s: String) -> some View { Text(s).font(Theme.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
 
     private func field(_ title: String, text: Binding<String>, hint h: String) -> some View {

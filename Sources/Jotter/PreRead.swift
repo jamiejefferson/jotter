@@ -283,7 +283,7 @@ struct PreReadBox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Pre-read").font(Theme.font(12, .semibold)).foregroundStyle(Theme.muted)
+                Text("Pre-read").font(Theme.font(12, .semibold)).foregroundStyle(Theme.ink)
                 Spacer()
                 if p.reading > 0 {
                     ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 12, height: 12)
@@ -294,7 +294,7 @@ struct PreReadBox: View {
             ForEach(p.items) { item in
                 HStack(spacing: 8) {
                     Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(Theme.muted).frame(width: 16)
-                    Text(item.name).font(Theme.note).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
+                    Text(item.name).font(Theme.note).foregroundStyle(Theme.body).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 4)
                     Button { p.remove(item) } label: {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
